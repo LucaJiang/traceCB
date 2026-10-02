@@ -205,6 +205,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Rows read at a time from each snp_results.csv.gz file.",
     )
     parser.add_argument(
+        "--egene_max_z_cache",
+        action="store_true",
+        help="Use validated gene_max_abs_z.csv sufficient statistics for eGene counts.",
+    )
+    parser.add_argument(
         "--egene_ymax",
         type=float,
         default=None,
@@ -333,6 +338,7 @@ def load_egene_counts(
     include_re2: bool,
     p_threshold: float,
     chunksize: int,
+    use_max_z_cache: bool = False,
 ) -> pd.DataFrame:
     if not 0 < p_threshold < 1:
         raise ValueError("--egene_p_threshold must be between 0 and 1.")
@@ -351,15 +357,20 @@ def load_egene_counts(
         snp_path = base_path / run_dir / "snp_results.csv.gz"
         if not snp_path.exists():
             raise FileNotFoundError(f"Missing SNP result file: {snp_path}")
-        print(f"Counting eGenes from {snp_path}")
+        count_path = (
+            base_path / run_dir / "gene_max_abs_z.csv"
+            if use_max_z_cache else snp_path
+        )
+        print(f"Counting eGenes from {count_path}")
 
         max_abs_z_chunks = []
         for chunk in pd.read_csv(
-            snp_path,
+            count_path,
             usecols=usecols,
             chunksize=chunksize,
             keep_default_na=False,
             na_values=["", "nan", "NaN"],
+            **({"float_precision": "round_trip"} if use_max_z_cache else {}),
         ):
             chunk.loc[:, list(z_columns.values())] = chunk[
                 list(z_columns.values())
@@ -1079,6 +1090,7 @@ def main() -> None:
             args.re2,
             args.egene_p_threshold,
             args.egene_chunksize,
+            args.egene_max_z_cache,
         )
         egene_counts = apply_run_prefix_order(egene_counts, args.run_prefix_order)
         write_egene_count_table(egene_counts, args, summary_out_dir)

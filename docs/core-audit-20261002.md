@@ -139,3 +139,31 @@ This runner-only correction is frozen separately. Simulations continue to import
 an immutable snapshot of the original tested core freeze `68c1b35`; no scientific
 simulation function is changed. Real-data tasks with obsolete identities must be
 rerun. Failed and superseded attempts remain distinguishable in logs/provenance.
+
+## Formal execution and reporting checks
+
+The formal inventory contains 606 small-window settings (100 replicates and
+2,000 SNPs each), 6,500 chr22 shards covering five complete scenarios, 660 real
+chromosome tasks, 510 cohort/study/trait coloc tasks plus one external comparison,
+and 400 mashr fits. S-LDSC has 726 annotation/chromosome and 198 trait/annotation
+tasks, exclusively EAS_eQTLGen. Native task and consolidated manifests retain
+failed/pending states until independent checks pass.
+
+Four mashr checks compare the unmodified sequential canonical-PCA driver with
+independent replicate fits. Selection and fit statuses agree exactly; maximum
+observed numerical difference is 2.903e-11. This is numerical agreement, not
+bitwise equality. The original R driver has no explicit random seed; simulation
+draws retain their established component-specific seeds.
+
+The early chr22 scheduler attached a derived `artifact_path` manifest field at
+inconsistent times. Resume accepts only either explicitly recomputed identity
+(with or without that field), with identical scientific source, argv, seeds and
+inputs. Producer hashes are preserved. No historical-run output is accepted.
+
+Monte Carlo uncertainty uses independent replicate rates. In masked-omega runs
+the target h1² is zero: the supplied column named `power` measures rejection at
+causal-*labelled* positions, not biological power. Reporting retains this column
+under an explicit label and also computes the all-target-SNP rejection rate.
+Python modules under `src/tracecb_reports/` generate all required notebook
+figures and tables through `main(result_root=...)`; notebooks contain only
+configuration/import/call cells and are executed with fresh isolated kernels.

@@ -14,7 +14,13 @@ def main():
     atomic(path,state)
     with lease(a.task,a.memory_gib,a.cpus):
         start=time.monotonic();state.update(status='running',start=time.time());atomic(path,state)
-        child=subprocess.Popen(cmd)
+        # R can open an implicit Rplots.pdf even when all intended figures use
+        # explicit destinations. Confine such incidental output to this run.
+        working=None
+        if Path(cmd[0]).name=='Rscript':
+            working=ROOT/'tmp'/a.task;working.mkdir(parents=True,exist_ok=True)
+            state['working_directory']=str(working);atomic(path,state)
+        child=subprocess.Popen(cmd,cwd=working)
         _,status,usage=os.wait4(child.pid,0);code=os.waitstatus_to_exitcode(status);child.returncode=code
         state.update(status='success' if code==0 else 'failed',exit_code=code,elapsed_seconds=time.monotonic()-start,cpu_seconds=usage.ru_utime+usage.ru_stime,max_rss_kib=usage.ru_maxrss,finished=time.time())
         atomic(path,state)

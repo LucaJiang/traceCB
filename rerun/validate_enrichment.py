@@ -41,10 +41,15 @@ def ora(cohort):
 
 def sldsc(cohort):
     base=ROOT/'results/enrichment'/cohort/'sldsc_gsea_eur_fixed_se'
-    states=[json.loads(p.read_text()) for p in (base/'metadata/jobs').glob('*.json')]
+    annotations=pd.read_csv(base/'metadata/annotation_manifest.tsv',sep='\t').AnnotID.unique()
+    traits=pd.read_csv(base/'metadata/trait_manifest.tsv',sep='\t').Trait.unique()
+    assert len(annotations)==33 and len(traits)==6
+    expected=[f'sldsc_l2_{a}_chr{c}' for a in annotations for c in range(1,23)]
+    expected += [f'sldsc_h2_{a}_{t}' for a in annotations for t in traits]
+    states=[json.loads((ROOT/'control/external'/f'{task}.json').read_text()) for task in expected]
     assert len(states)==924 and all(s['status']=='success' and s['exit_code']==0 for s in states)
-    assert sum(s['category']=='enrichment_ldscore' for s in states)==726
-    assert sum(s['category']=='enrichment_h2' for s in states)==198
+    assert sum('--l2' in s['command'] for s in states)==726
+    assert sum('--h2' in s['command'] for s in states)==198
     frame=pd.read_csv(base/'results/summary/master_sldsc_gsea_results.csv')
     assert len(frame)==198 and frame.AnnotID.nunique()==33 and frame.Trait.nunique()==6
     assert not frame.duplicated(['Trait','AnnotID']).any()

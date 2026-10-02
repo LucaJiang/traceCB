@@ -24,6 +24,10 @@ from types import SimpleNamespace
 
 REPO = Path(__file__).resolve().parents[1]
 ROOT = Path(os.environ.get('TRACECB_RUN_ROOT', '/home/wjiang49/traceCB_core_rerun_20261002')).resolve()
+SOURCE=ROOT/'cache/source_stages/production_real_1771a89/src'
+if SOURCE.exists():sys.path.insert(0,str(SOURCE))
+else:SOURCE=REPO/'src'
+os.environ['TRACECB_SCIENCE_SOURCE_ROOT']=str(SOURCE)
 LEGACY = Path('/home/wjiang49/group/wjiang49/data/traceCB')
 OUT = ROOT / 'results/real_data'
 LOG = ROOT / 'logs/real_data'
@@ -115,7 +119,12 @@ def stats(summary):
 
 def job_run(job):
     from resource_budget import lease
-    with lease(job['task_id'], memory_gib=16):
+    memory_plan=ROOT/'control/real_memory_reservations.json'
+    reservation=16
+    if memory_plan.exists():
+        plan=json.loads(memory_plan.read_text())
+        reservation=plan['by_chromosome'].get(str(job['chromosome']),{}).get('reserve_gib',16)
+    with lease(job['task_id'], memory_gib=reservation):
         return _job_run(job)
 
 
@@ -128,8 +137,8 @@ def _job_run(job):
     import pyarrow.parquet as pq
     output = Path(job['output'])
     safe_output(output)
-    assert Path(traceCB.__file__).resolve() == REPO/'src/traceCB/__init__.py'
-    assert Path(ldsc.__file__).resolve() == REPO/'src/traceCB/ldsc.py'
+    assert Path(traceCB.__file__).resolve() == SOURCE/'traceCB/__init__.py'
+    assert Path(ldsc.__file__).resolve() == SOURCE/'traceCB/ldsc.py'
     started, cpu = time.monotonic(), time.process_time()
     state = dict(task_id=job['task_id'], status='running', pid=os.getpid(),
                  command=sys.argv, started_utc=stamp(), source=ldsc.__file__)

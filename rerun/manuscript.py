@@ -175,8 +175,8 @@ def refresh():
 
 
 def cohort_ready(c):
-    files=list((ROOT/'results/real_data'/c).glob('QTD*/GMM/chr*/job_state.json'))
-    return len(files)==220 and all(json.loads(p.read_text())['status']=='success' for p in files)
+    from identity import real_ready
+    return real_ready(c)
 
 
 def basic_schedule():

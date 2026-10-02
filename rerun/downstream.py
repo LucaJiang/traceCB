@@ -61,9 +61,8 @@ def refresh(jobs):
 
 
 def ready(j):
-    if j['cohort']=='shared':return True
-    files=list((ROOT/'results/real_data'/j['cohort']/j['study']/'GMM').glob('chr*/job_state.json'))
-    return len(files)==22 and all(json.loads(p.read_text())['status']=='success' for p in files)
+    from identity import real_ready
+    return j['cohort']=='shared' or real_ready(j['cohort'],j['study'])
 
 
 def validate(j):

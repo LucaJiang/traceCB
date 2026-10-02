@@ -18,7 +18,7 @@ def main():
         return all(state_path(j).exists() and json.loads(state_path(j).read_text()).get('status')=='success' for j in jobs)
     while not ready():
         if not args.wait:
-            raise RuntimeError('All 681 coloc computations must be successful before final validation')
+            raise RuntimeError(f'All {len(jobs)} coloc computations must be successful before final validation')
         time.sleep(30)
     rows=[]
     for job in jobs:
@@ -51,7 +51,8 @@ def main():
     scientific=table[table.cohort!='shared']
     columns=['loci','empty','candidate_loci','unavailable_or_low_overlap_loci']+[f'{m}_PP4_gt_0_7' for m in ['original','traceC','traceCB']]
     scientific.groupby('cohort')[columns].sum().reset_index().to_csv(out/'coloc_counts_by_cohort.csv',index=False)
-    atomic(ROOT/'provenance/coloc_full_validation.json',dict(status='complete',expected_jobs=681,validated_jobs=len(rows),
+    assert len(rows)==511
+    atomic(ROOT/'provenance/coloc_full_validation.json',dict(status='complete',expected_jobs=len(jobs),validated_jobs=len(rows),
            checked_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),empty_tables=int(scientific['empty'].sum()),
            posterior_checks='All posterior columns finite in [0,1]; H0..H4 sum to 1 for every method and row.',
            completeness_checks='Output row count equals native R computed loci; candidate count equals input loci; reported PP4 counts exactly reproduced; retained SNP overlaps >10.',
