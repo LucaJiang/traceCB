@@ -21,7 +21,7 @@ for f in figs:
  else:
   f['mode']={'chr22':'estimated_omega','masked-omega':'estimated_omega','mashr':'mashr_simulated_true_effects','reference':'unchanged_genotype_LD_reference','archived':'archived_only_not_rerun'}[f['suite']]
 def write():
- statefile.write_text(json.dumps(figs,indent=2))
+ temporary=statefile.with_suffix('.json.tmp');temporary.write_text(json.dumps(figs,indent=2));temporary.replace(statefile)
  with (ROOT/'simulation_figure_manifest.csv').open('w',newline='') as h:
   w=csv.DictWriter(h,fieldnames=['id','suite','mode','script','status','artifacts','command','reason']);w.writeheader()
   for f in figs:w.writerow({'id':f['id'],'suite':f['suite'],'mode':f['mode'],'script':f['argv'][0],'status':f['status'],'artifacts':json.dumps(f.get('artifacts',[])),'command':json.dumps(f['argv']),'reason':f.get('reason','')})

@@ -7,3 +7,5 @@
 - [EAS_eQTLGen 富集分析](04_eas_eqtlgen_enrichment.ipynb) — `tracecb_reports.enrichment.main()`
 
 Set `TRACECB_REPO_ROOT` and `TRACECB_RUN_ROOT` to use different paths. The notebooks summarize completed results and do not rerun experiments. Exact executed copies and identities are indexed in the run-root `notebook_manifest.json`.
+
+Executed copies, including inline figures and tables, are delivered under `/home/wjiang49/traceCB_core_rerun_20261002/results/notebooks/INDEX.md`. Git notebooks remain lightweight source documents.

@@ -33,7 +33,7 @@ for (file in all_files) {
     paste0(
       "^",
       target_trait,
-      "_eQTLGen_(QTD\\d+)_",
+      "_(eQTLGen|GTEx)_(QTD\\d+)_",
       target_celltype,
       "_coloc\\.csv$"
     ),
@@ -42,7 +42,7 @@ for (file in all_files) {
 
   if (match_result[[1]][1] != -1) {
     # split the filename by _
-    # bcx_mon_eQTLGen_QTD000115_Monocytes_coloc.csv
+    # bcx_mon_(eQTLGen|GTEx)_QTD000115_Monocytes_coloc.csv
     # 索引: 1    2    3        4         5         6
     filename_parts <- strsplit(filename, "_")[[1]]
     qtdid <- filename_parts[4] # 修改为索引4
@@ -256,8 +256,8 @@ gene_legend_plot <- ggplot(
     legend.box.margin = margin(0, 0, 0, 0)
   )
 # 提取图例
-study_legend <- ggpubr::get_legend(standalone_legend)
-gene_legend <- ggpubr::get_legend(gene_legend_plot)
+study_legend <- figure_get_legend(standalone_legend)
+gene_legend <- figure_get_legend(gene_legend_plot)
 
 # 合并图例
 combined_legend <- plot_grid(

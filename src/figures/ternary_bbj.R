@@ -24,7 +24,7 @@ for (file in all_files) {
   if (nrow(current_data) == 0) {
     next
   }
-  #   "data/coloc/bcx_mon_eQTLGen_QTD000115_NK_cells_coloc.csv"
+  #   "data/coloc/bcx_mon_(eQTLGen|GTEx)_QTD000115_NK_cells_coloc.csv"
   filename <- basename(file)
   if (target_celltype != "") {
     match_result <- regexec(
@@ -39,7 +39,7 @@ for (file in all_files) {
     )
   } else {
     match_result <- regexec(
-      paste0("^", target_trait, "\\S*_eQTLGen_(QTD\\d+)\\S*_coloc\\.csv$"),
+      paste0("^", target_trait, "\\S*_(eQTLGen|GTEx)_(QTD\\d+)\\S*_coloc\\.csv$"),
       filename
     )
   }
@@ -221,7 +221,7 @@ standalone_legend <-
     legend.box.margin = margin(0, 0, 0, 0)
   )
 
-study_legend <- ggpubr::get_legend(standalone_legend)
+study_legend <- figure_get_legend(standalone_legend)
 
 
 # 主标题设置

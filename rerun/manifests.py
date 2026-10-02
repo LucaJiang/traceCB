@@ -36,7 +36,7 @@ def main():
         row=dict(task_id=task,category=category,cohort=job.get('cohort',state.get('cohort','')),study=job.get('study',''),status=status,
                  command=cmd,config_hash=digest(job),producer_identity=combined.get('identity',''),
                  source_commit=freeze.get('commit',''),source_hash=freeze.get('source_hash',state.get('source_sha256','')),
-                 input_manifest_hash=base_input,input_manifest=job.get('inputs',str(ROOT/'provenance/real_input_manifest.json') if source_kind=='real_data' else str(ROOT/'provenance/simulation_input_manifest.json') if source_kind=='simulation' else ''),
+                 input_manifest_hash=base_input,input_manifest=job.get('inputs',job.get('input',str(ROOT/'provenance/real_input_manifest.json') if source_kind=='real_data' else str(ROOT/'provenance/simulation_input_manifest.json') if source_kind=='simulation' else '')),
                  seed=seed,replicate=job.get('rep',''),attempt=combined.get('attempt',''),pid=combined.get('pid',''),
                  wall_seconds=combined.get('elapsed_seconds',''),cpu_seconds=combined.get('cpu_seconds',''),
                  peak_rss_kib=combined.get('max_rss_kib',combined.get('max_rss_kb','')),output=outputs,
@@ -44,6 +44,16 @@ def main():
                  resource_accounting='Task CPU is inclusive of subprocesses; parent workflow rows must not be added again to child task CPU.')
         if category=='paired_legacy_formula':
             p=ROOT/'provenance/simulation/ldsc_legacy_snapshot.py';row['formula_override_hash']=hashlib.sha256(p.read_bytes()).hexdigest()
+        if category.startswith('sldsc_'):
+            base=ROOT/'results/enrichment/EAS_eQTLGen/sldsc_gsea_eur_fixed_se'
+            row['input_manifest']=[str(base/'metadata/annotation_manifest.tsv'),str(base/'metadata/trait_manifest.tsv'),str(base/'reference/reference_manifest.tsv')]
+            if cmd:
+                row['explicit_inputs']={arg:option(cmd,arg) for arg in ['--bfile','--annot','--print-snps','--h2','--ref-ld-chr','--w-ld-chr','--frqfile-chr'] if arg in cmd}
+            row['reference_code_manifest']=str(ROOT/'provenance/environment_versions.json')
+        if category in ['coloc','manuscript','enrichment','sldsc_ldscore','sldsc_h2']:
+            parents=[v for v in rows.values() if v['category']=='real_data' and v['cohort']==row['cohort'] and (not row['study'] or v['study']==row['study'])]
+            row['dependency_tasks']=[p['task_id'] for p in parents]
+            row['dependency_identity']=digest([(p['task_id'],p['producer_identity']) for p in parents])
         rows[task]=row
 
     for j in read(ROOT/'provenance/real_jobs.json',[]):add(j,Path(j['output'])/'job_state.json','real_data','real_data')

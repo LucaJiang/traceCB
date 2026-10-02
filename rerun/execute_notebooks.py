@@ -32,7 +32,8 @@ def execute(entry):
     identity=digest({'module_hashes':[(str(p),hashlib.sha256(p.read_bytes()).hexdigest()) for p in modules],'input_identity':artifacts['input_identity'],'figures':artifacts['figures']})
     nb.metadata['tracecb']={'artifact_input_identity':identity,'category':entry['category'],'executed_utc':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime())}
     nbformat.write(nb,target)
-    nbformat.write(nb,source)
+    # Keep the Git source notebooks lean; the manifest points to the exact
+    # executed, rendered copies in the run-root deliverable directory.
     entry.update(status='success',elapsed_seconds=time.time()-started,artifact_input_identity=identity,figure_manifest=str(manifest),executed_code_cells=len(code),rendered_outputs=len(rendered),sha256=hashlib.sha256(target.read_bytes()).hexdigest())
     return entry
 

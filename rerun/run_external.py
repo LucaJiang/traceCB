@@ -10,6 +10,10 @@ def main():
     path=ROOT/'control/external'/f'{a.task}.json';path.parent.mkdir(parents=True,exist_ok=True)
     sources=[(x,hashlib.sha256(Path(x).read_bytes()).hexdigest()) for x in cmd if Path(x).is_file() and Path(x).suffix in ['.py','.R','.sh']]
     identity=digest({'command':cmd,'sources':sources})
+    if path.exists():
+        previous=json.loads(path.read_text())
+        archive=ROOT/'provenance/job_attempts'/a.task/f'external_attempt_{previous.get("attempt",0)}.json'
+        archive.parent.mkdir(parents=True,exist_ok=True);atomic(archive,previous)
     state=dict(task_id=a.task,command=cmd,identity=identity,attempt=1+(json.loads(path.read_text()).get('attempt',0) if path.exists() else 0),status='waiting',pid=os.getpid())
     atomic(path,state)
     with lease(a.task,a.memory_gib,a.cpus):

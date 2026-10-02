@@ -34,7 +34,7 @@ for (file in all_files) {
       paste0(
         "^",
         target_trait,
-        "_(\\w+)_eQTLGen_(QTD\\d+)_",
+        "_(\\w+)_(eQTLGen|GTEx)_(QTD\\d+)_",
         target_celltype,
         "_coloc\\.csv$"
       ),
@@ -42,7 +42,7 @@ for (file in all_files) {
     )
   } else {
     match_result <- regexec(
-      paste0("^", target_trait, "_(\\w+)_eQTLGen_(QTD\\d+)\\S*_coloc\\.csv$"),
+      paste0("^", target_trait, "_(\\w+)_(eQTLGen|GTEx)_(QTD\\d+)\\S*_coloc\\.csv$"),
       filename
     )
   }
@@ -230,7 +230,7 @@ standalone_legend <-
     legend.box.margin = margin(0, 0, 0, 0)
   )
 
-study_legend <- ggpubr::get_legend(standalone_legend)
+study_legend <- figure_get_legend(standalone_legend)
 
 
 # 主标题设置

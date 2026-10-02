@@ -1,6 +1,6 @@
 # %% plot fig 4 coloc heatmap for bcx mon
 from figures.utils import *
-from figures.paths import COLOC_GENES, COLOC_DIR, COLOC_REPLICATION, COLOC_FIGURE_DIR
+from figures.paths import COLOC_GENES, COLOC_DIR, COLOC_REPLICATION, COLOC_FIGURE_DIR, TISSUE_SOURCE
 
 COLOC_THRESHOLD = 0.7
 # get annotation of gene id 2 name
@@ -36,7 +36,7 @@ combined_df = pd.DataFrame()
 for i, qtdid in enumerate(meta_data["QTDids"]):
     celltype = meta_data["Celltypes"][i]
     coloc_results_path = (
-        coloc_results_path_base / f"bcx_mon_eQTLGen_{qtdid}_{celltype}_coloc.csv"
+        coloc_results_path_base / f"bcx_mon_{TISSUE_SOURCE}_{qtdid}_{celltype}_coloc.csv"
     )
     coloc_df = pd.read_csv(require_file(coloc_results_path, "TRACECB_COLOC_DIR"), sep=",")
 

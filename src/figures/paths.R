@@ -28,3 +28,12 @@ coloc_files <- function(directory) {
   }
   files
 }
+
+figure_get_legend <- function(plot) {
+  # This ordinary ggplot legend does not need the optional ggpubr package.
+  grob <- ggplot2::ggplotGrob(plot)
+  guides <- Filter(function(x) identical(x$name, "guide-box"), grob$grobs)
+  if (length(guides) == 0L) return(NULL)
+  stopifnot(length(guides) == 1L)
+  guides[[1L]]
+}

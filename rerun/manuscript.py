@@ -96,7 +96,11 @@ def task(cohort,stem,force=False):
         assert len(rows)==220
         with Path(e['TRACECB_TIMING_FILE']).open('w') as f:
             w=csv.DictWriter(f,fieldnames=rows[0].keys());w.writeheader();w.writerows(rows)
-    before={str(p):p.stat().st_mtime_ns for p in output.rglob('*') if p.is_file()}
+    coloc_stems={'coloc_transitions','coloc_heatmap','ternary_bcx','ternary_bbj','ternary_monocyte_all','ternary_monocyte_specific'}
+    def belongs(p):
+        inside=p.is_relative_to(Path(e['TRACECB_COLOC_FIGURE_DIR']))
+        return inside if stem in coloc_stems else not inside
+    before={str(p):p.stat().st_mtime_ns for p in output.rglob('*') if p.is_file() and belongs(p)}
     log=ROOT/'logs/figures'/f'{identity}.log';log.parent.mkdir(exist_ok=True,parents=True)
     started=time.time()
     state=dict(task_id=identity,category='manuscript',cohort=cohort,script=str(path),command=cmd,
@@ -111,7 +115,7 @@ def task(cohort,stem,force=False):
             state['pid']=p.pid;atomic(state_path,state)
             code=p.wait()
         state['exit_code']=code
-        changed=[p for p in output.rglob('*') if p.is_file() and before.get(str(p))!=p.stat().st_mtime_ns]
+        changed=[p for p in output.rglob('*') if p.is_file() and belongs(p) and before.get(str(p))!=p.stat().st_mtime_ns]
         images=[p for p in changed if p.suffix.lower() in ['.pdf','.svg','.png']]
         state['artifacts']=[str(p) for p in changed if '_cache' not in str(p)]
         assert code==0,f'Exit code {code}; see {log}'

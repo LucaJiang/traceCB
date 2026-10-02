@@ -167,3 +167,12 @@ under an explicit label and also computes the all-target-SNP rejection rate.
 Python modules under `src/tracecb_reports/` generate all required notebook
 figures and tables through `main(result_root=...)`; notebooks contain only
 configuration/import/call cells and are executed with fresh isolated kernels.
+
+Supplemental coloc renderers used hard-coded eQTLGen filenames. Their selectors
+now accept the configured tissue source, and ordinary ggplot legend extraction
+uses the existing grid objects rather than an unavailable optional ggpubr
+package. Both GTEx and AFR coloc figures are executed after the repair. These
+rendering changes do not modify posterior probabilities or selection cutoffs.
+The original chr22 paper plots retain their configured **gene** error unit
+(across gene means); notebook Monte Carlo intervals explicitly use **replicate**
+means across 100 repeats. These uncertainty summaries answer different questions.

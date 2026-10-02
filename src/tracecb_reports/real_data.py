@@ -54,10 +54,13 @@ def main(result_root,baseline_root='/home/wjiang49/group/wjiang49/data/traceCB',
     axes[0].axhline(1,color='gray',ls='--');axes[0].set(xticks=np.arange(3),xticklabels=COHORTS,ylabel='Final / original LDSC SE',title='Median and interquartile range');axes[0].legend();axes[0].tick_params(axis='x',rotation=15)
     neff=[]
     for cohort in COHORTS:
-        d=combined[(combined.cohort==cohort)&(combined.TAR_SNEFF>0)]
+        cohort_data=combined[combined.cohort==cohort]
+        valid_original=np.isfinite(cohort_data.TAR_SNEFF)&(cohort_data.TAR_SNEFF>0)
+        d=cohort_data[valid_original]
         for method,column in [('traceC','TAR_CNEFF'),('traceCB','TAR_TNEFF')]:
-            r=(d[column]/d.TAR_SNEFF).replace([np.inf,-np.inf],np.nan).dropna();r=r[r>0]
-            neff.append(dict(cohort=cohort,method=method,n=len(r),median=r.median(),q25=r.quantile(.25),q75=r.quantile(.75)))
+            ratio=d[column]/d.TAR_SNEFF
+            keep=np.isfinite(ratio)&(ratio>0);r=ratio[keep]
+            neff.append(dict(cohort=cohort,method=method,n=len(r),cohort_genes=len(cohort_data),positive_finite_original_N=int(valid_original.sum()),original_N_missing=int(cohort_data.TAR_SNEFF.isna().sum()),original_N_nonpositive=int((cohort_data.TAR_SNEFF<=0).sum()),ratio_missing=int(ratio.isna().sum()),ratio_nonpositive=int((ratio<=0).sum()),ratio_infinite=int(np.isinf(ratio).sum()),median=r.median(),q25=r.quantile(.25),q75=r.quantile(.75)))
     neff=pd.DataFrame(neff)
     for j,method in enumerate(['traceC','traceCB']):
         d=neff[neff.method==method].set_index('cohort').reindex(COHORTS);axes[1].errorbar(np.arange(3)+(j-.5)*.12,d['median'],yerr=[d['median']-d.q25,d.q75-d['median']],fmt='o',capsize=5,color=COLORS[method],label=method)

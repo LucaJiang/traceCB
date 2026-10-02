@@ -26,7 +26,9 @@ def main(result_root, **options):
         paths=list(root.glob(pattern));states=[json.loads(p.read_text()) for p in paths];inputs.extend(paths)
         records.append({'category':name,'expected':expected,'success':sum(s['status']=='success' for s in states),'failed':sum(s['status']=='failed' for s in states),'running':sum(s['status']=='running' for s in states)})
     tables['coverage']=pd.DataFrame(records)
-    sample=require(root/'control/resources/samples.jsonl');inputs.append(sample)
+    raw_samples=require(root/'control/resources/samples.jsonl')
+    sample=root/'results/notebook_tables/core/resource_samples.jsonl';sample.parent.mkdir(parents=True,exist_ok=True)
+    sample.write_bytes(raw_samples.read_bytes());inputs.append(sample)
     resource=pd.read_json(sample,lines=True);minutes=(resource.time-resource.time.min()).dt.total_seconds()/60 if pd.api.types.is_datetime64_any_dtype(resource.time) else (resource.time-resource.time.min())/60
     fig,axes=plt.subplots(1,2,figsize=(10,3.2))
     axes[0].plot(minutes,resource.reserved_cpus);axes[0].axhline(460,color='red',ls='--',label='CPU ceiling');axes[0].set(xlabel='Minutes from first resource sample',ylabel='Reserved logical CPUs');axes[0].legend()
