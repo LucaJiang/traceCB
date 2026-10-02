@@ -4,7 +4,7 @@ library(dplyr)
 library(stringr)
 
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) != 4) {
+if (!length(args) %in% 4:6) {
     stop(paste(
         "Usage: Rscript run_replication_colocalization.R",
         "<loci.csv> <gwas.csv> <replication_eqtl.csv> <output.csv>"
@@ -14,6 +14,14 @@ loci.path <- args[1]
 gwas.path <- args[2]
 replicate.path <- args[3]
 save.path <- args[4]
+
+script.file <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)[1])
+source(file.path(dirname(normalizePath(script.file)), "trait_metadata.R"))
+gwas.metadata <- gwas_trait_metadata(gwas.path,
+    if (length(args) >= 5) args[5] else NULL,
+    if (length(args) >= 6) as.numeric(args[6]) else NULL)
+message("GWAS trait type: ", gwas.metadata$type,
+    "; sdY: ", if (is.null(gwas.metadata$sdY)) "not applicable" else gwas.metadata$sdY)
 
 posterior.prob <- 0.70
 # read loci
@@ -29,6 +37,8 @@ n.loci <- nrow(loci)
 # read gwas data
 gwas <- fread(gwas.path)
 #  SNP Z CHR POS MAF BETA SE
+gwas.by.chr <- split(gwas[!is.na(BETA) & !is.na(SE)],
+                     gwas[!is.na(BETA) & !is.na(SE)]$CHR)
 
 # read replicate data
 replicate <- fread(replicate.path) %>%
@@ -60,7 +70,7 @@ results <- tibble(
 )
 
 n.coloc.genes <- 0
-for (i in 1:n.loci) {
+for (i in seq_len(n.loci)) {
     loci.data <- loci[i, ]
 
     # get replicate data of target locus
@@ -77,8 +87,8 @@ for (i in 1:n.loci) {
     }
 
     # get gwas data of target locus
-    gwas.locus <-
-        gwas %>% filter(CHR == loci.data$chr & !is.na(BETA) & !is.na(SE))
+    gwas.locus <- gwas.by.chr[[as.character(loci.data$chr)]]
+    if (is.null(gwas.locus)) gwas.locus <- gwas[0, ]
     n.snp.gwas <- nrow(gwas.locus)
 
     # get common snps
@@ -116,7 +126,8 @@ for (i in 1:n.loci) {
                 beta = gwas.coloc$BETA,
                 varbeta = gwas.coloc$SE^2,
                 snp = gwas.coloc$SNP,
-                type = "cc"
+                type = gwas.metadata$type,
+                    sdY = gwas.metadata$sdY
             ),
             dataset2 = list(
                 beta = replicate.coloc$BETA,

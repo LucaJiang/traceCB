@@ -837,6 +837,68 @@ def method_structs(beta_source: str | None = None, pval_source: str | None = Non
     return pl.concat_list(*expressions).alias("association")
 
 
+def load_fallback_esnps(
+    study_dir: Path, cell_type: str, chromosome: int,
+    threshold: float, summary: pl.DataFrame, genes: list[str],
+) -> pl.DataFrame:
+    """Recover the significant pairs actually tested by run_gmm for skipped genes.
+
+    Native input joins/dropna can only remove target pairs. Therefore equal
+    per-gene counts certify the raw significant subset without decompressing
+    three large LD matrices. Any excess requires the exact native joins;
+    chromosome totals alone must not be used to cancel gene-level differences.
+    """
+    tar_path = study_dir / f"TAR_{cell_type}" / f"chr{chromosome}.csv"
+    raw = (
+        pl.scan_csv(tar_path)
+        .filter(pl.col("GENE").is_in(genes))
+        .unique(subset=["GENE", "RSID"], keep="first", maintain_order=True)
+        .filter(pl.col("PVAL") < threshold)
+        .select("GENE", "RSID", "BETA", "PVAL")
+        .collect(engine="streaming")
+    )
+    expected = {
+        r["GENE"]: int(r["TAR_SeSNP"])
+        for r in summary.filter(pl.col("GENE").is_in(genes)).iter_rows(named=True)
+    }
+    counts = dict(raw.group_by("GENE").len().iter_rows())
+    repair = [gene for gene in genes if counts.get(gene, 0) != expected[gene]]
+    if not repair:
+        return raw
+    import pandas as pd
+
+    log(f"{study_dir.name} chr{chromosome}: reconstructing native tested pairs "
+        f"for {len(repair)} skipped genes from all QTL and LD inputs")
+    qtls = []
+    for folder, suffix in [(f"TAR_{cell_type}", "tar"),
+                           (f"AUX_{cell_type}", "aux"), ("Tissue", "tissue")]:
+        frame = pd.read_csv(study_dir / folder / f"chr{chromosome}.csv")
+        frame = frame[frame.GENE.isin(repair)].drop_duplicates(["GENE", "RSID"], keep="first")
+        qtls.append(frame.rename(columns={c: f"{c}_{suffix}" for c in frame if c not in ["GENE", "RSID"]}))
+    lds = []
+    for mode, suffix in [("pop1", "tar"), ("pop2", "aux"), ("te", "x")]:
+        path = study_dir / "LDSC/LDSC_gene" / f"TAR_AUX_std_chr{chromosome}_{mode}.gz"
+        lds.append(pd.read_csv(path, sep="\t", usecols=["SNP", *repair]).rename(columns={"SNP": "RSID"}))
+    recovered = []
+    for gene in repair:
+        merged = qtls[0].loc[qtls[0].GENE == gene].drop(columns="GENE")
+        for frame in qtls[1:]:
+            merged = merged.merge(frame.loc[frame.GENE == gene].drop(columns="GENE"), on="RSID")
+        for frame, suffix in zip(lds, ["tar", "aux", "x"]):
+            merged = merged.merge(frame[["RSID", gene]].rename(columns={gene: f"LD_{suffix}"}), on="RSID")
+        merged = merged.dropna()
+        native_nsnp = summary.filter(pl.col("GENE") == gene).get_column("NSNP").item()
+        if len(merged) != native_nsnp:
+            raise RuntimeError(f"Native SNP count mismatch for {gene}: {len(merged)} != {native_nsnp}")
+        significant = merged.loc[merged.PVAL_tar < threshold, ["RSID", "BETA_tar", "PVAL_tar"]]
+        if len(significant) != expected[gene]:
+            raise RuntimeError(f"Native eSNP count mismatch for {gene}: {len(significant)} != {expected[gene]}")
+        significant = significant.rename(columns={"BETA_tar": "BETA", "PVAL_tar": "PVAL"})
+        significant.insert(0, "GENE", gene)
+        recovered.append(pl.from_pandas(significant))
+    return pl.concat([raw.filter(~pl.col("GENE").is_in(repair)), *recovered])
+
+
 def load_my_esnps(
     study_dir: Path,
     cell_type: str,
@@ -887,13 +949,9 @@ def load_my_esnps(
         frames.append(gmm)
 
     if fallback_genes:
-        tar_path = study_dir / f"TAR_{cell_type}" / f"chr{chromosome}.csv"
         fallback = (
-            pl.scan_csv(tar_path)
-            .filter(
-                pl.col("GENE").is_in(fallback_genes)
-                & (pl.col("PVAL") < threshold)
-            )
+            load_fallback_esnps(study_dir, cell_type, chromosome, threshold,
+                               summary, fallback_genes).lazy()
             .with_columns(method_structs("BETA", "PVAL"))
             .explode("association")
             .unnest("association")

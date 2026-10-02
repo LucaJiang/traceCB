@@ -4,13 +4,21 @@ library(dplyr)
 library(stringr)
 
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) != 4) {
-    stop("Usage: Rscript run_colocalization.R <loci.csv> <gwas.csv> <eqtl_dir> <output.csv>")
+if (!length(args) %in% 4:6) {
+    stop("Usage: Rscript run_colocalization.R <loci.csv> <gwas.csv> <eqtl_dir> <output.csv> [gwas_type] [gwas_sdY]")
 }
 loci.path <- args[1]
 gwas.path <- args[2]
 eqtl.path <- args[3]
 save.path <- args[4]
+
+script.file <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)[1])
+source(file.path(dirname(normalizePath(script.file)), "trait_metadata.R"))
+gwas.metadata <- gwas_trait_metadata(gwas.path,
+    if (length(args) >= 5) args[5] else NULL,
+    if (length(args) >= 6) as.numeric(args[6]) else NULL)
+message("GWAS trait type: ", gwas.metadata$type,
+    "; sdY: ", if (is.null(gwas.metadata$sdY)) "not applicable" else gwas.metadata$sdY)
 
 posterior.prob <- 0.70
 
@@ -27,6 +35,10 @@ n.loci <- nrow(loci)
 # read gwas data
 gwas <- fread(gwas.path)
 #  SNP Z CHR POS MAF BETA SE
+# Cache the exact existing per-chromosome subsets once. This preserves row
+# order and all statistical inputs while avoiding a full GWAS scan per locus.
+gwas.by.chr <- split(gwas[!is.na(BETA) & !is.na(SE)],
+                     gwas[!is.na(BETA) & !is.na(SE)]$CHR)
 
 # initialize results df
 # Using new nomenclature: original (S), traceC (C), traceCB (T)
@@ -56,7 +68,7 @@ results <- tibble(
 )
 
 n.coloc.genes <- 0
-for (i in 1:n.loci) {
+for (i in seq_len(n.loci)) {
     loci.data <- loci[i, ]
 
     # read eqtl data of target gene
@@ -72,8 +84,8 @@ for (i in 1:n.loci) {
     n.snp.eqtl <- nrow(eqtl.gene)
 
     # get gwas data of target locus
-    gwas.locus <-
-        gwas %>% filter(CHR == loci.data$chr & !is.na(BETA) & !is.na(SE))
+    gwas.locus <- gwas.by.chr[[as.character(loci.data$chr)]]
+    if (is.null(gwas.locus)) gwas.locus <- gwas[0, ]
     n.snp.gwas <- nrow(gwas.locus)
 
     # get common snps
@@ -118,7 +130,8 @@ for (i in 1:n.loci) {
                     beta = gwas.coloc$BETA,
                     varbeta = gwas.coloc$SE^2,
                     snp = gwas.coloc$SNP,
-                    type = "cc"
+                    type = gwas.metadata$type,
+                    sdY = gwas.metadata$sdY
                 ),
                 dataset2 = list(
                     beta = eqtl.coloc[[paste0("TAR_", suffix, "BETA")]],

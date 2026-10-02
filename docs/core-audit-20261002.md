@@ -101,3 +101,22 @@ PYTHONPATH=src OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 NUMBA_NUM_THREADS=1 \
 Runners in `rerun/` use explicit output roots, immutable input links, bounded
 inner threads, a shared admission budget, atomic state files, identity-aware
 resume, and independent scheduler locks. No shared editable install is used.
+
+## Downstream corrections frozen separately from core models
+
+BCX2 quantitative blood phenotypes had incorrectly been passed as case-control
+traits to `coloc.abf`. The original [BCX2 methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC7480402/)
+specify rank-based inverse-normal transformed residuals. The configured 14 BCX
+traits now use `type=quant, sdY=1`; the three BBJ disease traits retain `type=cc`.
+Unknown trait names require explicit metadata. Both discovery and external
+replication coloc use the same metadata helper. An independent Wakefield ABF
+calculation verifies the quantitative 0.15 versus case-control 0.2 prior SD in
+installed coloc 5.2.3. The 17-trait panel and PP4 > 0.70 threshold are retained.
+Coloc input GWAS chromosomes are cached without changing row order or joins.
+
+AFR eSNP export previously fell back to every significant raw target SNP for
+skipped genes, although the fitted native comparison only tests the intersection
+of three QTL and three LD inputs. The reference run's audited reconstruction is
+ported here: per-gene counts are checked, and mismatches trigger exact native
+joins, NSNP and significant-count assertions. This affects export consistency,
+not the core model. All three selected cohorts will be recomputed and validated.

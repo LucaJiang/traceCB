@@ -14,6 +14,7 @@ def environment(cohort='EAS_eQTLGen'):
     for key in list(e):
         if key.startswith('TRACECB_') or key in ['TARGET_POPULATION','TISSUE_SOURCE']:
             del e[key]
+    e['PATH']='/opt/anaconda3/envs/py312/bin:/opt/anaconda3/envs/r4/bin:'+e['PATH']
     e.update(TARGET_POPULATION=pop,TISSUE_SOURCE=tissue,PYTHONPATH=str(REPO/'src'),
              PYTHONDONTWRITEBYTECODE='1',PYTHONUNBUFFERED='1',MPLBACKEND='Agg',
              OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1',MKL_NUM_THREADS='1',
