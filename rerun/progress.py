@@ -38,7 +38,7 @@ def refresh():
 
 范围：EAS_eQTLGen、EAS_GTEx、AFR_eQTLGen（660 个真实数据任务）；七类正式模拟，包括 chr22 和 mashr。AFR_GTEx 排除。S-LDSC、ORA、GSEA/通路复制仅 EAS_eQTLGen；三队列普通 eSNP 复制与共定位均包含。
 
-核心：107 tests passed；SE-only 试点精确复现 321 基因、GMM 143、tissue 72、traceC eGenes 113、traceCB eGenes 125、traceCB SNP–gene 9981。模拟快照 `68c1b35`，真实数据退化拟合回退快照 `1771a89`；身份不同的早期真实数据结果必须重新运行，当前 success 数不能单独视作最终验证。
+核心：111 tests passed；SE-only 试点精确复现 321 基因、GMM 143、tissue 72、traceC eGenes 113、traceCB eGenes 125、traceCB SNP–gene 9981。chr22 快照 `68c1b35`，真实数据回退快照 `1771a89`，同祖源组织 LD 修正后小窗口快照 `fce3454`；身份不同的早期真实数据结果必须重新运行，当前 success 数不能单独视作最终验证。
 
 | 队列 | 持久化状态计数 |
 |---|---|

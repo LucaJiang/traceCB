@@ -135,9 +135,9 @@ explicit `invalid_main` summary with native SNP counts and no GMM output. A fail
 tissue LDSC fit records `invalid_tissue` and retains valid traceC estimates.
 `LDSC_REASON` records the actual exception. Three integration tests verify these
 paths and the equal-cell-proportion cross term; the full suite passes **107 tests**.
-This runner-only correction is frozen separately. Simulations continue to import
-an immutable snapshot of the original tested core freeze `68c1b35`; no scientific
-simulation function is changed. Real-data tasks with obsolete identities must be
+This runner-only correction is frozen separately. At this stage simulations imported
+an immutable snapshot of the original tested core freeze `68c1b35`; this
+runner-only correction did not change scientific simulation functions. Real-data tasks with obsolete identities must be
 rerun. Failed and superseded attempts remain distinguishable in logs/provenance.
 
 ## Formal execution and reporting checks
@@ -151,7 +151,7 @@ failed/pending states until independent checks pass.
 
 Four mashr checks compare the unmodified sequential canonical-PCA driver with
 independent replicate fits. Selection and fit statuses agree exactly; maximum
-observed numerical difference is 2.903e-11. This is numerical agreement, not
+observed numerical difference in the final campaign is 6.791e-12. This is numerical agreement, not
 bitwise equality. The original R driver has no explicit random seed; simulation
 draws retain their established component-specific seeds.
 
@@ -208,9 +208,63 @@ gating diagnostics must be reported; numerical correctness of WLS SE does not
 establish calibration of subsequent plug-in, data-selected inference. No
 threshold is tuned to force nominal calibration.
 
+In the segmented robustness design, "null region A" means zero direct causal
+effects in A. Marginal effects can still equal $R_{AB}\beta_B\ne0$ because of LD
+with causal region B. Its rejection rate is labelled a causal-null-region
+diagnostic rather than a global-null type-I error. The main h1²=0 settings and
+masked target h1²=0 settings are the relevant global-null calibration controls.
+
 External eSNP reference preprocessing is separately reusable: the EAS_eQTLGen
 cache prefix has identical Python AST to the historical reference, each raw
 source size/mtime matches, and all 14 cache files are copied and SHA-256 checked.
 No historical cohort discoveries, intersections or replication statistics are
 reused. Local ORA retains gseapy's established BH family: nonzero-overlap terms
 within each query/library, excluding zero-overlap terms.
+
+
+### Final small-window checks and plot input audit
+
+All 606 final settings pass raw-output comparisons against the first stage:
+every native/traceC statistic is exactly unchanged, and all columns in
+true-omega and traceCB² settings are exactly unchanged. Tissue statistics change
+in 177 settings. The complete test suite now passes **111 tests**. Final main
+estimated-omega null rates are 0.057540–0.064920 (traceC) and
+0.057505–0.068210 (traceCB); the corresponding MC SE ranges are
+0.003389–0.004932 and 0.003382–0.006013. The original and true-omega trace rates
+remain 0.050555 (MC SE 0.002412). Paired old-SE controls retain identical draws;
+24 selected settings isolate the SE formula after correcting tissue LD.
+
+The supplemental LD illustration had paired the actual 3,833-column genotype
+arrays with a different 3,123-SNP regenerated-panel header. Neither the old
+coordinate labels nor that header can identify this window. The figure now
+uses the actual genotype column indices (1000:3000), explicitly states the
+absence of a matching genomic coordinate map, and rejects mismatched mappings
+in coordinate mode. No genotype, seed, or scientific computation changes.
+Masked-omega paper labels now describe causal-labelled / noncausal-labelled
+rejection; the h1²=0 target and non-null auxiliary population do not share a
+single biological-power or global-null interpretation. Plot aggregation merges
+all 30 validated 100-replicate settings without duplicate parameter/rep/method
+keys; power-gain figures wait for both source aggregation tasks.
+
+The actual chr22 LD lookup benchmark uses 32 evenly spaced configured genes
+and the full 43,991 × 1,232 pop1 LD table. All arrays and row orders match
+exactly. Five warmed repetitions give median 2.177235 s (row-first) versus
+0.010157 s (column-first), a 214.4× lookup speedup. This measures only
+selection, not file loading or the full simulation pipeline. The reproducible
+runner is `rerun/benchmark_chr22_ld.py`; full timing observations and gene SNP
+counts are in `provenance/chr22_ld_lookup_benchmark.json`.
+
+
+The complete chr22 null-gene result also exposes the established marginal
+summary convention: through-origin Gaussian regression uses ML residual
+variance SSE/n and a normal Wald threshold. For a nondegenerate SNP under the
+Gaussian null, Z = sqrt(n/(n−1)) × t_(n−1), up to the numerical epsilon.
+At n=100 its reference rejection probability is 0.0539878, lying within the
+observed native replicate MC interval [0.053063, 0.054220] (mean 0.053642).
+This accounts for baseline finite-sample approximation, not the additional
+traceC/traceCB rejection near 0.057. The established ML/Wald association
+convention is retained and explicitly labelled; it is not silently replaced
+by a t threshold to force the plots to 5%. The analytical check and exact
+source fingerprint are in `provenance/chr22_native_wald_diagnostic.json`.
+Final plotting-interface checks additionally pass 10 existing tests (these
+are a recheck of the relevant subset, not 10 new distinct tests).

@@ -1,5 +1,5 @@
 """Validate completed chr22 shards and rebuild the original five run directories."""
-import concurrent.futures,csv,fcntl,gzip,json,os,pathlib,shutil,subprocess,sys,time,zlib
+import argparse,concurrent.futures,csv,fcntl,gzip,json,os,pathlib,shutil,subprocess,sys,time,zlib
 ROOT=pathlib.Path('/home/wjiang49/traceCB_core_rerun_20261002')
 os.environ['TRACECB_SCIENCE_SOURCE_ROOT']=str(ROOT/'cache/source_stages/production_core_68c1b35/src')
 for k in ['OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS','NUMEXPR_NUM_THREADS']:os.environ[k]='1'
@@ -48,10 +48,12 @@ def append_gzip_without_header(src,dest,header):
   shutil.copyfileobj(f,dest,1024*1024)
 
 def main():
+ parser=argparse.ArgumentParser();parser.add_argument('--workers',type=int,default=64);args=parser.parse_args()
+ assert args.workers>0
  jobs=json.loads((ROOT/'provenance/simulation/chr22_plan.json').read_text())
  assert all(json.loads((ROOT/'provenance/simulation/chr22_jobs'/f'{j["id"]}.json').read_text())['status']=='success' for j in jobs),'Unfinished shards'
  validated=[]
- with concurrent.futures.ProcessPoolExecutor(max_workers=8) as p:
+ with concurrent.futures.ProcessPoolExecutor(max_workers=args.workers) as p:
   for i,s in enumerate(p.map(validate,jobs),1):
    validated.append(s)
    if i%50==0:print('VALIDATED',i,'/',len(jobs),flush=True)

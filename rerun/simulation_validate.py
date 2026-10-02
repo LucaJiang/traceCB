@@ -57,10 +57,21 @@ def validate_one(job):
  state={'id':job['id'],'suite':job['suite'],'status':'success'};records=[];t0=time.time()
  try:
   a=argdict(job['argv']);p=match_dir(job);state['output']=str(p);state['nrep']=int(a['nrep']);state['nsnp']=int(a['nsnp'])
+  prior=ROOT/'results/comparisons/pre_tissue_ld_fix'/p.relative_to(ROOT/'results/simulation')
+  compare_prior=prior.exists()
+  state['compared_pre_tissue_ld_stage']=compare_prior
+  state['unchanged_native_and_tracec']=True
+  state['all_statistic_columns_equal']=True
   if job['suite']=='masked-omega':
    d=pd.read_csv(p/'replicate_metrics.csv');assert set(d.rep)==set(range(100));assert len(d)==600
    assert not d.duplicated(['rep','method']).any()
    assert np.isfinite(d[['power','alpha']]).all().all()
+   if compare_prior:
+    old=pd.read_csv(prior/'replicate_metrics.csv').sort_values(['rep','method']).reset_index(drop=True)
+    current=d.sort_values(['rep','method']).reset_index(drop=True)
+    stable=current.method.isin(['original_pop1','original_pop2','traceC_original'])
+    assert np.array_equal(current.loc[stable,['power','alpha']],old.loc[stable,['power','alpha']])
+    state['all_statistic_columns_equal']=bool(np.array_equal(current[['power','alpha']],old[['power','alpha']]))
    for method,g in d.groupby('method'):
     records.append({'job_id':job['id'],'suite':job['suite'],'runname':a['runname'],'method':method,'metric':'alpha','denominator_per_rep':int(a['nsnp'])-round(float(a['pcausal'])*int(a['nsnp'])),'omega':'estimated',**ci(g.alpha)})
     labeled=round(float(a['pcausal'])*int(a['nsnp']));total=int(a['nsnp'])
@@ -72,9 +83,21 @@ def validate_one(job):
    rates=collections.defaultdict(list);denoms=[];state['files']=len(files);state['rows']=0;state['nonfinite_z']=0
    for f in files:
     df=pd.read_csv(f);assert len(df)==int(a['nsnp']);assert set(df.causal.unique())<={0,1};state['rows']+=len(df)
+    if compare_prior:
+     old=pd.read_csv(prior/f.name)
+     stable=[c for c in df.columns if c not in ['z1_tissue','z2_tissue']]
+     assert list(old.columns)==list(df.columns)
+     assert np.array_equal(df[stable],old[stable]),(job['id'],f.name,'Unexpected non-tissue change')
+     equal=np.array_equal(df.to_numpy(),old.to_numpy())
+     state['all_statistic_columns_equal']=state['all_statistic_columns_equal'] and equal
+     if 'estimate_omega' not in a or job['suite']=='tracecb2':
+      assert equal,(job['id'],f.name,'Unaffected formula changed')
     zcols=[c for c in df if c.startswith('z')];bad=int((~np.isfinite(df[zcols].to_numpy())).sum());state['nonfinite_z']+=bad;assert not bad,(f,bad)
     if job['suite']=='mashr':continue
     kind,denom,values=metrics(df,a['runname']);denoms.append(denom)
+    if kind=='alpha' and job['suite'] in ['main','tracecb2']:
+     diagnostic={'job_id':job['id'],'suite':job['suite'],'omega':'estimated' if 'estimate_omega' in a else 'true','rep':int(f.stem.split('_')[-1]),'cross_output_changed':bool(np.any(df.z1_cross.to_numpy()!=df.z1_sumstat.to_numpy())),'tissue_output_changed':bool(np.any(df.z1_tissue.to_numpy()!=df.z1_cross.to_numpy())),**values}
+     state.setdefault('null_output_diagnostics',[]).append(diagnostic)
     for c,v in values.items():rates[c].append(v)
    for c,v in rates.items():records.append({'job_id':job['id'],'suite':job['suite'],'runname':a['runname'],'setting':p.name,'method':c,'metric':kind,'denominator_per_rep':min(denoms),'omega':'estimated' if 'estimate_omega' in a else 'true',**ci(v)})
  except BaseException as e:state['status']='failed';state['error']=repr(e)
@@ -88,6 +111,8 @@ def main():
   for state,rows in pool.map(validate_one,jobs):
    states.append(state);records+=rows
    if len(states)%20==0:print(len(states),collections.Counter(s['status'] for s in states),flush=True)
+ diagnostics=[row for state in states for row in state.pop('null_output_diagnostics',[])]
+ pd.DataFrame(diagnostics).to_csv(ROOT/'results/simulation/null_output_diagnostics.csv',index=False)
  pd.DataFrame(states).to_csv(ROOT/'provenance/simulation/validation_settings.csv',index=False)
  manifest=ROOT/'simulation_job_manifest.csv'
  with manifest.open() as h:manifest_rows=list(csv.DictReader(h))
@@ -98,6 +123,15 @@ def main():
   writer=csv.DictWriter(h,fieldnames=manifest_rows[0]);writer.writeheader();writer.writerows(manifest_rows)
  manifest.with_suffix('.tmp').replace(manifest)
  pd.DataFrame(records).to_csv(ROOT/'results/simulation/monte_carlo_summary.csv',index=False)
+ prior_mc=ROOT/'results/comparisons/pre_tissue_ld_fix/monte_carlo_summary.csv'
+ if prior_mc.exists():
+  old=pd.read_csv(prior_mc);new=pd.DataFrame(records)
+  paired=new.merge(old,on=['job_id','suite','runname','method','metric','omega'],suffixes=('_final','_pre_ld'),validate='1:1')
+  assert len(paired)==len(new)==len(old)
+  paired['change_after_tissue_ld_fix']=paired['mean_final']-paired['mean_pre_ld']
+  paired.to_csv(ROOT/'results/simulation/tissue_ld_stage_comparison.csv',index=False)
+  stage={'status':'complete' if all(s['status']=='success' for s in states) else 'failed','settings':len(states),'all_settings_compared':all(s.get('compared_pre_tissue_ld_stage',False) for s in states),'all_native_and_tracec_exact':all(s['status']=='success' and s.get('unchanged_native_and_tracec',False) for s in states),'settings_with_tissue_changes':sum(not s.get('all_statistic_columns_equal',True) for s in states),'unchanged_expected':'Every raw CSV column in all true-omega and traceCB2 settings; every non-tissue Z/statistic column in other settings; masked original/traceC rate columns.'}
+  (ROOT/'provenance/simulation/tissue_ld_stage_validation.json').write_text(json.dumps(stage,indent=2))
  result={'status':'complete' if all(s['status']=='success' for s in states) else 'failed','expected_settings':606,'expected_replicates':60600,'counts':dict(collections.Counter(s['status'] for s in states)),'nan_z':sum(s.get('nonfinite_z',0) for s in states),'mc_uncertainty':'Student t 95% intervals and sample SD/sqrt(100) over independent replicate rates, not SNP-level binomial SE','denominators':'Main/traceCB² alpha: all SNPs; robustness alpha_a: region A; power: causal target SNPs; masked alpha: noncausal-labeled SNPs per its supplied metric function.'}
  (ROOT/'provenance/simulation/small_window_validation.json').write_text(json.dumps(result,indent=2));print(result)
  if result['status']!='complete':raise SystemExit(1)

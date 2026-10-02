@@ -29,6 +29,7 @@ def main():
         # Wrapper success alone cannot override a failed post-computation check.
         status=state.get('status',measured.get('status',job.get('status','pending')))
         if status=='pending' and measured.get('status'):status=measured['status']
+        if category=='mashr_fit' and status=='success' and not Path(job['output']).exists():status='pending'
         freeze=freezes.get(source_kind,{})
         outputs=job.get('output',job.get('artifact_path',state.get('artifacts','')))
         if not outputs and '--out_dir' in cmd:outputs=option(cmd,'--out_dir')
@@ -62,8 +63,26 @@ def main():
         j=dict(j,artifact_path=str(ROOT/'results/simulation/chr22/parts'/j['id']))
         add(j,ROOT/'provenance/simulation/chr22_jobs'/f'{j["id"]}.json','chr22','simulation')
     for j in read(ROOT/'provenance/simulation/paired_plan.json',[]):add(j,ROOT/'provenance/simulation/jobs'/f'{j["id"]}.json','paired_legacy_formula','small_simulation')
+    archive=ROOT/'provenance/simulation/pre_tissue_ld_fix'
+    if (archive/'jobs').exists():
+        archived_jobs=read(archive/'plan.json',{'jobs':[]})['jobs']+read(archive/'paired_plan.json',[])
+        for original in archived_jobs:
+            j=dict(original,id='pre_tissue_ld_fix/'+original['id'])
+            argv=original['argv'];old_output=option(argv,'--out_dir')
+            j['output']=str(ROOT/'results/comparisons/pre_tissue_ld_fix'/Path(old_output).relative_to(ROOT/'results/simulation'))
+            add(j,archive/'jobs'/f'{original["id"]}.json','superseded_simulation/'+original['suite'],'simulation')
+            rows[j['id']].update(stage='superseded pre-tissue-LD correction',
+                                 original_task_id=original['id'],config_hash=digest(original),
+                                 original_output_directory=old_output)
     for j in read(ROOT/'provenance/downstream_jobs.json',[]):add(j,ROOT/'control/downstream'/f'{j["task_id"]}.json',j['category'])
     for j in read(ROOT/'provenance/simulation/mashr_jobs.json',[]):add(j,ROOT/'control/external'/f'{j["id"]}.json','mashr_fit')
+    for row in rows.values():
+        if row['category']!='mashr_fit':continue
+        code_files=[(x,hashlib.sha256(Path(x).read_bytes()).hexdigest()) for x in row['command']
+                    if Path(x).is_file() and Path(x).suffix in ['.R','.py','.sh']]
+        assert digest({'command':row['command'],'sources':code_files})==row['producer_identity']
+        row.update(source_hash=digest(code_files),code_files=code_files,
+                   source_commit=freezes['small_simulation']['commit'])
     with (REPO/'src/enrichment/config/annotation_definition_checksums.tsv').open() as f:annotations=[x['AnnotID'] for x in csv.DictReader(f,delimiter='\t')]
     with (REPO/'src/enrichment/config/traits.tsv').open() as f:traits=[x['Trait'] for x in csv.DictReader(f,delimiter='\t')]
     for a in annotations:
@@ -77,6 +96,9 @@ def main():
         for p in (ROOT/'control'/directory).glob('*.json'):
             s=read(p)
             if s.get('task_id') not in rows:add(s,p,s.get('category','auxiliary_computation'))
+    if 'locus_campaign' in rows and rows.get('locus_prepare_and_plot',{}).get('status')=='success':
+        rows['locus_campaign'].update(resolved_by='locus_prepare_and_plot',
+            resolution='Obsolete waiting launcher terminated before computation; replacement completed both cohort locus manifests and renderers. Original exit status retained.')
     csv_write(ROOT/'job_manifest.csv',list(rows.values()))
     coverage=collections.defaultdict(collections.Counter)
     for row in rows.values():coverage[row['category']][row['status']]+=1
@@ -89,15 +111,28 @@ def main():
     for p in (ROOT/'control/figures').glob('*.json'):
         s=read(p)
         for a in s.get('validated_images',[]):figure(a,s['cohort'],s['script'],s.get('inputs',{}),s.get('source_sha256',''),s['status'])
+    simulation_figures=[]
     for s in read(ROOT/'provenance/simulation/figure_state.json',[]):
-        for a in s.get('artifacts',[]):figure(a,'simulation/'+s['suite'],s['argv'][0],s['argv'],s.get('source_sha256',''),s['status'])
+        source=REPO/s['argv'][0]
+        wrapper=REPO/'rerun/simulation_plot_worker.py'
+        upstream=[(r['task_id'],r['producer_identity']) for r in rows.values() if r['category']==s['suite']]
+        provenance=dict(id=s['id'],script=str(source),script_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                        wrapper_sha256=hashlib.sha256(wrapper.read_bytes()).hexdigest(),command=s['argv'],
+                        input_manifest_hash=base_input,upstream_tasks=upstream,
+                        note='Final source/input fingerprint at indexing; task execution and artifacts are recorded separately.')
+        fingerprint=digest(provenance);provenance['identity']=fingerprint;simulation_figures.append(provenance)
+        for a in s.get('artifacts',[]):figure(a,'simulation/'+s['suite'],s['argv'][0],s['argv'],fingerprint,s['status'])
+    atomic(ROOT/'provenance/simulation/figure_source_index.json',simulation_figures)
     for p in (ROOT/'results/figures/notebooks').glob('*/manifest.json'):
         s=read(p)
         for a in s['figures']:figure(a['path'],'notebook/'+s['category'],'tracecb_reports.'+('replication' if s['category']=='replication_coloc' else s['category']),s['inputs'],s['input_identity'])
     # Supplemental enrichment plots are generated by explicit numbered Python entry points.
     for dirname,module in [('sldsc_gsea_eur_fixed_se/visualization','src/enrichment/09_visualize_results.py'),('ora/significant_pathways','src/enrichment/ora_significant_pathways.py')]:
         for p in (ROOT/'results/enrichment/EAS_eQTLGen'/dirname).glob('*'):
-            figure(p,'enrichment/EAS_eQTLGen',module,str(ROOT/'results/enrichment/EAS_eQTLGen/metadata'),hashlib.sha256((REPO/module).read_bytes()).hexdigest())
+            base=ROOT/'results/enrichment/EAS_eQTLGen'
+            inputs=([str(base/'sldsc_gsea_eur_fixed_se/results/summary/master_sldsc_gsea_results.csv')]
+                    if dirname.startswith('sldsc') else [str(base/'ora/significant_pathways/pathway_enrichment_results.tsv')])
+            figure(p,'enrichment/EAS_eQTLGen',module,inputs,hashlib.sha256((REPO/module).read_bytes()).hexdigest())
     csv_write(ROOT/'figure_manifest.csv',figures,fields=['category','status','path','python_or_R_module','inputs','producer_identity','sha256'])
     print(json.dumps(dict(jobs=len(rows),figures=len(figures),counts={k:dict(v) for k,v in coverage.items()})),flush=True)
 

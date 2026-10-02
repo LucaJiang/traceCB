@@ -15,6 +15,9 @@ if statefile.exists():
  figs=[old.get(f['id'],f) for f in figs]
 for f in figs:
  if f['suite']=='chr22' and '--egene_max_z_cache' not in f['argv']:f['argv'].append('--egene_max_z_cache')
+ if f['id']=='simfig_ld' and '--index-only' not in f['argv']:
+  i=f['argv'].index('--snp-txt');del f['argv'][i:i+2]
+  f['argv'].append('--index-only')
  argv=f['argv']
  if '--omega' in argv:
   f['mode']='true_omega' if argv[argv.index('--omega')+1]=='true' else 'estimated_omega'
@@ -28,13 +31,32 @@ def write():
 write()
 p=argparse.ArgumentParser();p.add_argument('--suites',nargs='+');p.add_argument('--workers',type=int,default=1);a=p.parse_args()
 if a.suites:
+ if 'masked-omega' in a.suites:
+  import pandas as pd
+  from simulation_validate import match_dir
+  jobs=[j for j in plan['jobs'] if j['suite']=='masked-omega']
+  frames=[pd.read_csv(match_dir(j)/'replicate_metrics.csv') for j in jobs]
+  combined=pd.concat(frames,ignore_index=True)
+  assert len(jobs)==30 and len(combined)==18000
+  assert not combined.duplicated(['h1sq','h2sq','gc','n1','n2','nt','nsnp','propt','pcausal','rep','method']).any()
+  target=ROOT/'results/simulation/masked-omega/alpha_masked_omega_estomega_gc0_h2sq_pcausal_propt'
+  target.mkdir(exist_ok=True)
+  temporary=target/'replicate_metrics.csv.tmp';combined.to_csv(temporary,index=False);temporary.replace(target/'replicate_metrics.csv')
  queue=[f for f in figs if f['suite'] in a.suites and f['status'] not in ['success','not_applicable']]
  active=[]
  while queue or active:
   while queue and len(active)<a.workers:
-   f=queue.pop(0)
+   ready=[f for f in queue if f['id']!='simfig_22' or all(next(x for x in figs if x['id']==dep)['status']=='success' for dep in ['simfig_20','simfig_21'])]
+   if not ready:
+    if not active:raise RuntimeError('Figure prerequisites failed: '+str([f['id'] for f in queue]))
+    break
+   f=ready[0];queue.remove(f)
    command=ROOT/'provenance/simulation'/f"plot_command_{f['id']}.json";command.write_text(json.dumps(f))
-   log=(ROOT/'logs/simulation'/f"figure_{f['id']}.log").open('w')
+   log_path=ROOT/'logs/simulation'/f"figure_{f['id']}.log"
+   if log_path.exists():
+    archive=ROOT/'provenance/job_attempts'/f['id'];archive.mkdir(parents=True,exist_ok=True)
+    (archive/f'plot_{time.time_ns()}.log').write_bytes(log_path.read_bytes())
+   log=log_path.open('w')
    proc=subprocess.Popen([sys.executable,str(REPO/'rerun/simulation_plot_worker.py'),str(command)],cwd=REPO,stdout=log,stderr=subprocess.STDOUT)
    f.update(status='running',pid=proc.pid);active.append((f,proc,log,time.time()));write()
   completed=[job for job in active if job[1].poll() is not None]

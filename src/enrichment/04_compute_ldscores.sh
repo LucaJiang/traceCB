@@ -23,6 +23,7 @@ LDSC_DIR="${LDSC_DIR:-${REPO_ROOT}/external/ldsc}"
 BFILE_PREFIX="${BFILE_PREFIX:-${RESULT_DIR}/reference/1000G_EUR_Phase3_plink/1000G.EUR.QC.}"
 PRINT_SNPS="${PRINT_SNPS:-${RESULT_DIR}/reference/hm3_no_MHC.list.txt}"
 MAX_JOBS="${MAX_JOBS:-8}"
+MAX_JOBS_FILE="${MAX_JOBS_FILE:-${RESULT_DIR}/metadata/max_parallel_jobs.txt}"
 OVERWRITE="${OVERWRITE:-0}"
 MANIFEST="${RESULT_DIR}/metadata/annotation_manifest.tsv"
 LOG_DIR="${RESULT_DIR}/logs"
@@ -42,12 +43,16 @@ if [[ ! "${MAX_JOBS}" =~ ^[1-9][0-9]*$ ]]; then
 fi
 
 wait_for_slot() {
-  if (( ACTIVE_JOBS >= MAX_JOBS )); then
+  if [[ -f "${MAX_JOBS_FILE}" ]]; then
+    read -r MAX_JOBS < "${MAX_JOBS_FILE}"
+    [[ "${MAX_JOBS}" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid MAX_JOBS_FILE" >&2; exit 1; }
+  fi
+  while (( ACTIVE_JOBS >= MAX_JOBS )); do
     if ! wait -n; then
       FAILURES=1
     fi
     ACTIVE_JOBS=$((ACTIVE_JOBS - 1))
-  fi
+  done
 }
 
 wait_for_all() {

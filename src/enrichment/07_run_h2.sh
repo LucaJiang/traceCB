@@ -24,6 +24,7 @@ BASELINE_LD_PREFIX="${BASELINE_LD_PREFIX:-${RESULT_DIR}/reference/1000G_Phase3_b
 WEIGHTS_LD_PREFIX="${WEIGHTS_LD_PREFIX:-${RESULT_DIR}/reference/1000G_Phase3_weights_hm3_no_MHC/weights.hm3_noMHC.}"
 FRQ_PREFIX="${FRQ_PREFIX:-${RESULT_DIR}/reference/1000G_Phase3_frq/1000G.EUR.QC.}"
 MAX_JOBS="${MAX_JOBS:-8}"
+MAX_JOBS_FILE="${MAX_JOBS_FILE:-${RESULT_DIR}/metadata/max_parallel_jobs.txt}"
 OVERWRITE="${OVERWRITE:-0}"
 
 TRAIT_MANIFEST="${RESULT_DIR}/metadata/trait_manifest.tsv"
@@ -46,12 +47,16 @@ if [[ ! "${MAX_JOBS}" =~ ^[1-9][0-9]*$ ]]; then
 fi
 
 wait_for_slot() {
-  if (( ACTIVE_JOBS >= MAX_JOBS )); then
+  if [[ -f "${MAX_JOBS_FILE}" ]]; then
+    read -r MAX_JOBS < "${MAX_JOBS_FILE}"
+    [[ "${MAX_JOBS}" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid MAX_JOBS_FILE" >&2; exit 1; }
+  fi
+  while (( ACTIVE_JOBS >= MAX_JOBS )); do
     if ! wait -n; then
       FAILURES=1
     fi
     ACTIVE_JOBS=$((ACTIVE_JOBS - 1))
-  fi
+  done
 }
 
 wait_for_all() {

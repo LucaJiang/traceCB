@@ -28,8 +28,10 @@ def main(result_root, **options):
             for k,method in enumerate(['Original','traceC','traceCB']):
                 d=pooled[(pooled.replicate==reference)&(pooled.method==method)].set_index('cohort').reindex(COHORTS)
                 ax.bar(np.arange(3)+(k-1)*.25,d[metric],width=.25,label=method,color=COLORS[method])
-            ax.set(title=reference+(' (lead-cis only)' if reference=='CIMA' else ''),xticks=np.arange(3),xticklabels=COHORTS,ylabel=metric);ax.tick_params(axis='x',rotation=20)
-            if row==0:ax.legend(fontsize=8)
+            label='Replicated / discovered pairs' if row==0 else 'Concordant / evaluable overlaps'
+            ax.set(title=reference+(' (lead-cis only)' if reference=='CIMA' else ''),xticks=np.arange(3),xticklabels=COHORTS,ylabel=label);ax.tick_params(axis='x',rotation=20)
+    handles,labels=axes[0,0].get_legend_handles_labels()
+    fig.legend(handles,labels,loc='upper center',bbox_to_anchor=(.5,1.045),ncol=3,frameon=False)
     figures={'replication_coverage_direction':fig};c=pd.DataFrame(coloc);by_cohort=c.groupby(['cohort','method'])[['computed_loci','PP4_above_070']].sum().reset_index()
     fig,ax=plt.subplots(figsize=(8,3.7))
     for k,method in enumerate(['Original','traceC','traceCB']):

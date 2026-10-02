@@ -40,13 +40,16 @@ def main(result_root,baseline_root='/home/wjiang49/group/wjiang49/data/traceCB',
                 gate_rows.append(dict(cohort=cohort,reference=name,quantity=label,gained=int((a&~b).sum()),lost=int((~a&b).sum()),retained=int((a&b).sum())))
     counts=pd.DataFrame(rows);combined=pd.concat(all_final,ignore_index=True);ses=pd.DataFrame(se_rows)
     aggregate=counts.groupby(['cohort','stage','method'])[['egenes','significant_pairs']].sum().reset_index()
-    fig,axes=plt.subplots(1,3,figsize=(14,3.6))
+    fig,axes=plt.subplots(2,3,figsize=(14,7.2))
     stages=['Original','SE-only reference','Final core']
-    for ax,cohort in zip(axes,COHORTS):
-        for j,method in enumerate(['Original','traceC','traceCB']):
-            d=aggregate[(aggregate.cohort==cohort)&(aggregate.method==method)].set_index('stage').reindex(stages)
-            ax.bar(np.arange(3)+(j-1)*.25,d.egenes,width=.25,label=method,color=COLORS[method])
-        ax.set(title=cohort,ylabel='Study–gene calls',xticks=np.arange(3),xticklabels=['Original code','Historical SE fix','Final core']);ax.tick_params(axis='x',rotation=15);ax.legend(fontsize=8)
+    for row,(quantity,label) in enumerate([('egenes','Study–gene calls'),('significant_pairs','Significant SNP–gene pairs')]):
+        for ax,cohort in zip(axes[row],COHORTS):
+            for j,method in enumerate(['Original','traceC','traceCB']):
+                d=aggregate[(aggregate.cohort==cohort)&(aggregate.method==method)].set_index('stage').reindex(stages)
+                ax.bar(np.arange(3)+(j-1)*.25,d[quantity],width=.25,label=method,color=COLORS[method])
+            ax.set(title=cohort,ylabel=label,xticks=np.arange(3),xticklabels=['Original code','Historical SE fix','Final core']);ax.tick_params(axis='x',rotation=15)
+    handles,labels=axes[0,0].get_legend_handles_labels()
+    fig.legend(handles,labels,loc='upper center',bbox_to_anchor=(.5,1.055),ncol=3,frameon=False)
     figures={'egene_staged_comparison':fig}
     fig,axes=plt.subplots(1,2,figsize=(11,3.6))
     for j,col in enumerate(['H1SQSE','H2SQSE']):

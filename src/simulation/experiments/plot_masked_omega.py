@@ -142,7 +142,9 @@ def plot_metric(
     row_name = param_mapping.get(row, row)
     col_name = param_mapping.get(col, col)
     x_name = param_mapping.get(x, x)
-    y_name = "Power" if metric == "power" else "Type I error"
+    # The target has h1²=0, while pop2 can have real effects. The supplied
+    # metrics stratify by causal labels, not by marginal-effect null status.
+    y_name = "Rejection rate\n(causal labels)" if metric == "power" else "Rejection rate\n(noncausal labels)"
 
     g = sns.FacetGrid(
         plot_df,

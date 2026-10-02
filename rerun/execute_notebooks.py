@@ -1,5 +1,5 @@
 """Execute deliverable notebooks in fresh kernels and verify rendered outputs."""
-import argparse,hashlib,json,os,time
+import argparse,fcntl,hashlib,json,os,time
 from pathlib import Path
 import nbformat
 from nbclient import NotebookClient
@@ -53,4 +53,7 @@ def main(categories):
     atomic(ROOT/'provenance/notebook_execution.json',dict(status='complete' if all(e['status']=='success' for e in data['notebooks']) else 'in_progress',notebooks=data['notebooks']))
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--categories',nargs='*');a=p.parse_args();main(a.categories)
+    p=argparse.ArgumentParser();p.add_argument('--categories',nargs='*');a=p.parse_args()
+    with (ROOT/'control/notebook_execution.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        main(a.categories)

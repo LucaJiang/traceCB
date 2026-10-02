@@ -29,6 +29,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--pop2-geno", type=Path, default=DEFAULT_EUR)
     parser.add_argument("--snp-txt", type=Path, default=DEFAULT_EAS_TXT)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument("--bim", nargs="+", type=Path, default=DEFAULT_BIMS)
+    parser.add_argument("--index-only", action="store_true",
+                        help="Plot column indices when no matched SNP coordinate mapping exists.")
     parser.add_argument("--start", type=int, default=1000)
     parser.add_argument("--end", type=int, default=3000)
     parser.add_argument("--dpi", type=int, default=220)
@@ -111,7 +114,7 @@ def add_heatmap(ax, matrix: np.ndarray, title: str, cmap: str, vmin: float, vmax
 
 def plot_ld(
     snp_ids: list[str],
-    positions: dict[str, int],
+    positions: dict[str, int] | None,
     start: int,
     end: int,
     corr1: np.ndarray,
@@ -123,45 +126,32 @@ def plot_ld(
     r2_pop2 = corr2 * corr2
     cross = corr1 * corr2
 
-    all_pos = np.array([positions.get(snp_id, np.nan) for snp_id in snp_ids], dtype=float) / 1_000_000
-    window_idx = np.arange(start, end)
-    window_pos = all_pos[start:end]
-
     fig = plt.figure(figsize=(18, 7.2), constrained_layout=True)
     grid = fig.add_gridspec(nrows=2, ncols=3, height_ratios=[0.36, 1.0])
     context_ax = fig.add_subplot(grid[0, :])
     axes = [fig.add_subplot(grid[1, i]) for i in range(3)]
-
-    context_ax.scatter(np.arange(len(snp_ids)), all_pos, s=3, color="#9aa0a6", alpha=0.5, linewidths=0)
-    context_ax.scatter(window_idx, window_pos, s=4, color="#c1121f", alpha=0.9, linewidths=0)
-    context_ax.axvspan(start, end - 1, color="#c1121f", alpha=0.08)
+    context_ax.axvspan(start, end - 1, color="#c1121f", alpha=0.15)
     context_ax.axvline(start, color="#c1121f", linestyle="--", linewidth=1.0)
     context_ax.axvline(end - 1, color="#c1121f", linestyle="--", linewidth=1.0)
     context_ax.set_xlim(0, len(snp_ids) - 1)
-    context_ax.set_ylabel("Position (Mb)")
-    context_ax.set_xlabel("Global SNP index in regenerated simulation panel")
+    context_ax.set_xlabel("Global SNP index in the supplied genotype panel")
     context_ax.set_title(
         f"Simulation LD window: columns {start}:{end} "
         f"({end - start} SNPs; 1-based ordinal {start + 1}-{end})"
     )
-    context_ax.text(
-        start,
-        np.nanmax(all_pos),
-        f"{snp_ids[start]}\n{int(positions[snp_ids[start]]):,}",
-        ha="left",
-        va="top",
-        fontsize=8,
-        color="#6f1d1b",
-    )
-    context_ax.text(
-        end - 1,
-        np.nanmax(all_pos),
-        f"{snp_ids[end - 1]}\n{int(positions[snp_ids[end - 1]]):,}",
-        ha="right",
-        va="top",
-        fontsize=8,
-        color="#6f1d1b",
-    )
+    if positions is None:
+        context_ax.set_ylim(0, 1)
+        context_ax.set_yticks([])
+        context_ax.text(.5, .5, "Column indices only; no matched genomic coordinate map",
+                        transform=context_ax.transAxes, ha="center", va="center")
+    else:
+        all_pos = np.array([positions.get(snp_id, np.nan) for snp_id in snp_ids]) / 1e6
+        context_ax.scatter(np.arange(len(snp_ids)), all_pos, s=3, color="#9aa0a6", linewidths=0)
+        context_ax.scatter(np.arange(start, end), all_pos[start:end], s=4, color="#c1121f", linewidths=0)
+        context_ax.set_ylabel("Position (Mb)")
+        for i, alignment in [(start, "left"), (end - 1, "right")]:
+            context_ax.text(i, np.nanmax(all_pos), f"{snp_ids[i]}\n{positions[snp_ids[i]]:,}",
+                            ha=alignment, va="top", fontsize=8, color="#6f1d1b")
 
     im1 = add_heatmap(axes[0], r2_pop1, "EAS LD ($r^2$)", "viridis", 0.0, 1.0, start, end)
     im2 = add_heatmap(axes[1], r2_pop2, "EUR LD ($r^2$)", "viridis", 0.0, 1.0, start, end)
@@ -185,7 +175,7 @@ def plot_ld(
 def write_summary(
     path: Path,
     snp_ids: list[str],
-    positions: dict[str, int],
+    positions: dict[str, int] | None,
     start: int,
     end: int,
     corr1: np.ndarray,
@@ -200,13 +190,17 @@ def write_summary(
         ("window_end_exclusive_0_based", end),
         ("window_snp_count", end - start),
         ("window_ordinal_1_based", f"{start + 1}-{end}"),
-        ("first_window_snp", snp_ids[start]),
-        ("first_window_pos", positions[snp_ids[start]]),
-        ("last_window_snp", snp_ids[end - 1]),
-        ("last_window_pos", positions[snp_ids[end - 1]]),
-        ("window_pos_min", min(positions[snp_id] for snp_id in snp_ids[start:end])),
-        ("window_pos_max", max(positions[snp_id] for snp_id in snp_ids[start:end])),
+        ("coordinate_mapping", "unavailable; column indices only" if positions is None else "supplied SNP mapping"),
     ]
+    if positions is not None:
+        rows.extend([
+            ("first_window_snp", snp_ids[start]),
+            ("first_window_pos", positions[snp_ids[start]]),
+            ("last_window_snp", snp_ids[end - 1]),
+            ("last_window_pos", positions[snp_ids[end - 1]]),
+            ("window_pos_min", min(positions[s] for s in snp_ids[start:end])),
+            ("window_pos_max", max(positions[s] for s in snp_ids[start:end])),
+        ])
     for label, matrix in [
         ("eas_r2", r2_pop1),
         ("eur_r2", r2_pop2),
@@ -231,13 +225,19 @@ def write_summary(
 def main() -> None:
     args = parse_args()
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    snp_ids = read_snp_ids(args.snp_txt)
+    counts = [np.load(p, mmap_mode="r").shape[1] for p in [args.pop1_geno, args.pop2_geno]]
+    if counts[0] != counts[1]:
+        raise ValueError(f"Genotype panels have different SNP counts: {counts}")
+    snp_ids = [str(i) for i in range(counts[0])] if args.index_only else read_snp_ids(args.snp_txt)
+    if len(snp_ids) != counts[0]:
+        raise ValueError(f"SNP mapping has {len(snp_ids)} entries but genotypes have {counts[0]} columns")
     if args.start < 0 or args.end <= args.start or args.end > len(snp_ids):
         raise ValueError(f"Invalid window {args.start}:{args.end} for {len(snp_ids)} SNPs")
-    positions = read_positions(DEFAULT_BIMS)
-    missing_pos = [snp_id for snp_id in snp_ids[args.start : args.end] if snp_id not in positions]
-    if missing_pos:
-        raise ValueError(f"Missing positions for {len(missing_pos)} SNPs, first: {missing_pos[:5]}")
+    positions = None if args.index_only else read_positions(args.bim)
+    if positions is not None:
+        missing = [s for s in snp_ids[args.start:args.end] if s not in positions]
+        if missing:
+            raise ValueError(f"Missing positions for {len(missing)} SNPs, first: {missing[:5]}")
 
     print(f"Loading and correlating EAS window {args.start}:{args.end}")
     corr1 = corr_matrix(args.pop1_geno, args.start, args.end)

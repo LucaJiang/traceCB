@@ -22,6 +22,12 @@ def main(result_root, **options):
     ax[0].errorbar(scalar.stage,scalar.slope,yerr=1.96*scalar.SE,fmt='o',capsize=6,color='#2878b5');ax[0].axhline(.02,ls=':',color='gray');ax[0].set(title='Same WLS estimate; corrected uncertainty',ylabel='Slope with 1.96 × SE')
     ax[1].bar(['Inverse','Solve'],[bench['inverse']['median'],bench['solve']['median']],color=['#6c757d','#2878b5']);ax[1].set(title='30,000 tissue GMM evaluations',ylabel='Wall time (s), warmed median')
     tables={'scalar_wls_check':scalar,'se_only_pilot':pd.DataFrame([pilot['counts']])};figures={'core_validation':fig}
+    lookup_path=require(root/'provenance/chr22_ld_lookup_benchmark.json');inputs.append(lookup_path)
+    lookup=json.loads(lookup_path.read_text());assert lookup['status']=='passed'
+    tables['chr22_LD_lookup_benchmark']=pd.DataFrame([
+        dict(operation=name,seconds_for_32_genes=value['median_seconds'],
+             exact_agreement=lookup['exact_array_equality'],scope=lookup['scope'])
+        for name,value in lookup['measurements'].items()])
     records=[]
     for name,pattern,expected in [('real_data','results/real_data/*/QTD*/GMM/chr*/job_state.json',660),('small_window','provenance/simulation/jobs/sim_*.json',606),('chr22_shards','provenance/simulation/chr22_jobs/chr22_s*.json',6500)]:
         paths=list(root.glob(pattern));states=[json.loads(p.read_text()) for p in paths];inputs.extend(paths)

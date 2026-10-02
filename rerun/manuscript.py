@@ -98,6 +98,9 @@ def task(cohort,stem,force=False):
             w=csv.DictWriter(f,fieldnames=rows[0].keys());w.writeheader();w.writerows(rows)
     coloc_stems={'coloc_transitions','coloc_heatmap','ternary_bcx','ternary_bbj','ternary_monocyte_all','ternary_monocyte_specific'}
     def belongs(p):
+        is_locus=p.name.endswith('_manhattan_LD.pdf')
+        if stem=='manhattan_locuszoom':return is_locus
+        if is_locus:return False
         inside=p.is_relative_to(Path(e['TRACECB_COLOC_FIGURE_DIR']))
         return inside if stem in coloc_stems else not inside
     before={str(p):p.stat().st_mtime_ns for p in output.rglob('*') if p.is_file() and belongs(p)}

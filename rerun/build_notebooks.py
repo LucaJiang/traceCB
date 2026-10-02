@@ -6,9 +6,9 @@ REPO=Path(__file__).resolve().parents[1]
 ROOT=Path('/home/wjiang49/traceCB_core_rerun_20261002')
 CATEGORIES=[
 ('00_core_validation','core','核心算法、完整性与资源',
- '固定截距 WLS 的残差不再重复减截距，自由斜率使用独立 Gram 矩阵估计 SE。默认仍为传统 WLS SE。主计算快照与真实数据退化拟合回退修订分别冻结。辅助 jackknife 不参与生产结果。资源曲线记录整个任务运行过程，CPU 亲和性上限 460。'),
+ '固定截距 WLS 的残差不再重复减截距，自由斜率使用独立 Gram 矩阵估计 SE。默认仍为传统 WLS SE。chr22、真实数据退化拟合回退与小窗口同祖源组织 LD 修订分别冻结；完整回归测试为 111 项。辅助 jackknife 不参与生产结果。资源曲线记录整个任务运行过程，CPU 亲和性上限 460。'),
 ('01_simulations','simulations','七类模拟：校准与功效',
- '小窗口正式网格共 606 设置，每设置 100 重复、2,000 SNP；chr22 为 5 场景 × 100 重复 × 1,228 基因，保留原架构与全局种子。estimated/true omega 分开展示。MC 区间以独立模拟重复为单位，不能把同一区域 SNP 当作独立样本；chr22 先在每个重复内取基因均值。功效变化须与 I 类错误共同解释。mashr 的 FSR 分母为选中的真实非零效应，保留原定义。'),
+ '小窗口正式网格共 606 设置，每设置 100 重复、2,000 SNP；chr22 为 5 场景 × 100 重复 × 1,228 基因，保留原架构与全局种子。estimated/true omega 分开展示。同祖源组织 LDSC 使用辅助祖源 LD；保留修正前完整结果作配对阶段比较，最终小窗口全部使用 fce3454 冻结版本。MC 区间以独立模拟重复为单位，不能把同一区域 SNP 当作独立样本；chr22 先在每个重复内取基因均值。功效变化须与 I 类错误共同解释。mashr 的 FSR 分母为选中的真实非零效应，保留原定义。'),
 ('02_real_data','real_data','三队列真实数据与阶段比较',
  'EAS_eQTLGen、EAS_GTEx、AFR_eQTLGen，各 10 study × chr1–22；AFR_GTEx 不在本次范围。eGene 数是 study–gene 调用之和，eSNP 数是 SNP–gene 对之和。GMM 未启用时按原统计回退；退化 LDSC 拟合单独记录原因。原始结果及 9 月历史 SE-only 结果仅作有标签的比较，不声称是本次重算。有效样本量图仅展示正且有限估计，属于模型推导量。'),
 ('03_replication_colocalization','replication','复制与共定位',

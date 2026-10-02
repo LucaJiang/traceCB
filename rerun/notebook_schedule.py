@@ -12,7 +12,7 @@ def ready(category):
       'real_data':['provenance/real_full_validation.json'],
       'replication':['provenance/esnp_full_validation.json','provenance/coloc_full_validation.json'],
       'enrichment':['provenance/enrichment_full_validation.json'],
-      'simulations':['provenance/simulation/small_window_validation.json','provenance/simulation/chr22_validation.json','provenance/simulation/paired_validation.json','provenance/simulation/mashr_mc_validation.json'],
+      'simulations':['provenance/simulation/small_window_validation.json','provenance/simulation/chr22_validation.json','provenance/simulation/paired_validation.json','provenance/simulation/mashr_mc_validation.json','provenance/simulation/tissue_ld_stage_validation.json'],
     }
     return all(complete(p) for p in checks[category])
 
