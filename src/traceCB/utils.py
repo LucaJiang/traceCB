@@ -16,24 +16,23 @@ P_VAL_THRED = 0.05
 P_VAL_THRED_Z = p2z(P_VAL_THRED)  # convert p-value threshold to z-score threshold
 eSNP_THRESHOLD = 1e-5
 
-## Function to check if a matrix is positive definite
-is_pd = lambda x: np.all(np.linalg.eigvals(x) > -MIN_FLOAT)
-
-
 def is_pd(x):
-    """Check if a matrix is positive definite"""
-    eigns = np.linalg.eigvals(x)
-    return np.all(eigns > -MIN_FLOAT)
+    """Whether a finite symmetric matrix is strictly positive definite."""
+    x = np.asarray(x, dtype=float)
+    if x.ndim != 2 or x.shape[0] != x.shape[1] or not x.size:
+        return False
+    if not np.isfinite(x).all() or not np.array_equal(x, x.T):
+        return False
+    return bool(np.all(np.linalg.eigvalsh(x) > 0))
 
 
 @njit
 def is_pd_numba(x):
-    """Check if a matrix is positive definite using Numba"""
-    eigns = np.linalg.eigvals(x)
-    for val in eigns:
-        if val <= -MIN_FLOAT:
-            return False
-    return True
+    if x.shape[0] != x.shape[1] or x.size == 0:
+        return False
+    if not np.all(np.isfinite(x)) or not np.all(x == x.T):
+        return False
+    return np.all(np.linalg.eigvalsh(x) > 0)
 
 
 ## Force a matrix to be positive definite
@@ -42,7 +41,11 @@ def make_pd_shrink(Omega, shrink=0.9):
     return Omega
     !NOTE: if the diagonal elements of Omega are negative, return a matrix with MIN_FLOAT on the diagonal.
     """
-    if np.any(np.diag(Omega) < 0):
+    if not (0 < shrink < 1):
+        raise ValueError("shrink must lie strictly between zero and one")
+    if not np.all(np.isfinite(Omega)) or not np.all(Omega == Omega.T):
+        raise ValueError("Omega must be finite and symmetric")
+    if np.any(np.diag(Omega) <= 0):
         return np.eye(Omega.shape[0]) * MIN_HERITABILITY
     if is_pd(Omega):
         return Omega
@@ -64,7 +67,11 @@ def make_pd_shrink_numba(Omega, shrink=0.9):
     """Check if a matrix is positive definite using Numba
     !NOTE: if the diagonal elements of Omega are negative, return a matrix with MIN_FLOAT on the diagonal.
     """
-    if np.any(np.diag(Omega) < 0):
+    if not (0 < shrink < 1):
+        raise ValueError("shrink must lie strictly between zero and one")
+    if not np.all(np.isfinite(Omega)) or not np.all(Omega == Omega.T):
+        raise ValueError("Omega must be finite and symmetric")
+    if np.any(np.diag(Omega) <= 0):
         return np.eye(Omega.shape[0]) * MIN_HERITABILITY
     if is_pd_numba(Omega):
         return Omega

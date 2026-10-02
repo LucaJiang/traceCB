@@ -33,6 +33,11 @@ def get_coef_raw(
     tuple[float, float]
         A tuple containing (intercept, coef)
     """
+    ldscore = _vector(ldscore, "ldscore")
+    sqrt_nprod = _vector(sqrt_nprod, "sqrt_nprod", len(ldscore), positive=True)
+    zprod = _vector(zprod, "zprod", len(ldscore))
+    if len(ldscore) < 2:
+        raise ValueError("initial LDSC weights require at least two observations")
     # get averages
     mean_ldscore = np.mean(ldscore)
     mean_nprod = np.mean(sqrt_nprod)
@@ -71,92 +76,21 @@ def get_pred(
     return coef * ldscore * sqrt_nprod + intercept
 
 
-def regression_jk(
-    x: np.ndarray,
-    y: np.ndarray,
-    intercept: float = np.nan,  # fixed intercept if not NaN (R: constrain_intercept with `subtract`)
-    estimate_se: bool = True,
-    jackknife: bool = True,
-    nblocks: int = 200,
-) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Least squares with optional fixed intercept and block jackknife SE
-    replicating ldsc.R::regression().
-
-    x: (N, p) design matrix (first column should be the intercept column if present)
-    y: (N,) response
-    intercept : fixed intercept value; if NaN, intercept is estimated
-    estimate_se : whether to compute SEs
-    jackknife : whether to use block jackknife
-    nblocks : number of blocks for jackknife
-    """
-    y = y.reshape(-1)
-    n, p = x.shape
-
-    # precompute cross-products
-    xtx = x.T @ x
-    xty = x.T @ y
-
-    # coefficients
-    if not np.isnan(intercept):  # constrained intercept
-        coefs = np.zeros(p)
-        # solve for slopes using the submatrix (drop intercept column/row)
-        if p == 1:
-            # degenerate case: only intercept column present
-            coefs[0] = intercept
-        else:
-            coefs[1:] = np.linalg.solve(xtx[1:, 1:], xty[1:])
-            coefs[0] = intercept
-    else:
-        coefs = np.linalg.solve(xtx, xty)
-
-    if not estimate_se:
-        return coefs, np.full(p, np.nan)
-
-    if not jackknife:
-        # fallback: classic OLS SEs
-        k = p if np.isnan(intercept) else (p - 1)  # number of estimated params
-        resid = y - x @ coefs
-        sigsq = (resid @ resid) / max(n - k, 1)
-        cov_beta = sigsq * np.linalg.inv(xtx if np.isnan(intercept) else xtx)
-        return coefs, np.sqrt(np.maximum(np.diag(cov_beta), 0.0))
-
-    # --- block jackknife ---
-    edges = np.floor(np.linspace(0, n, num=nblocks + 1)).astype(int)
-    # drop empty blocks (can happen when N < nblocks)
-    blocks = [
-        (edges[i], edges[i + 1])
-        for i in range(len(edges) - 1)
-        if edges[i + 1] > edges[i]
-    ]
-    B = len(blocks)
-    if B < 2:
-        # not enough blocks to jackknife — return NaNs (or OLS as fallback if prefer)
-        return coefs, np.full(p, np.nan)
-
-    coefs_jk = np.zeros((B, p))
-    for b, (lo, hi) in enumerate(blocks):
-        # leave-one-block-out cross-products
-        xtx_blk = x[lo:hi, :].T @ x[lo:hi, :]
-        xty_blk = x[lo:hi, :].T @ y[lo:hi]
-        xtx_loo = xtx - xtx_blk
-        xty_loo = xty - xty_blk
-
-        # solve on the reduced system
-        if not np.isnan(intercept):  # constrained intercept: only (p-1) unknowns
-            coef_b = np.zeros(p)
-            if p > 1:
-                coef_b[1:] = np.linalg.solve(xtx_loo[1:, 1:], xty_loo[1:])
-            coef_b[0] = intercept
-        else:
-            coef_b = np.linalg.solve(xtx_loo, xty_loo)
-        coefs_jk[b, :] = coef_b
-
-    # np.cov with rowvar=False, ddof=1 == sample covariance (divide by B-1)
-    jk_cov = np.cov(coefs_jk, rowvar=False, ddof=1) * (B - 1)
-    jk_se = np.sqrt(np.maximum(np.diag(jk_cov), 0.0))
-
-    return coefs, jk_se
+def _regression_data(x, y, intercept):
+    """Normalize a single response without allowing NumPy row broadcasting."""
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    if x.ndim != 2 or x.shape[1] == 0 or x.shape[0] == 0:
+        raise ValueError("x must be a nonempty (n, p) design")
+    if y.ndim not in (1, 2) or (y.ndim == 2 and y.shape[1] != 1):
+        raise ValueError("y must have shape (n,) or (n, 1)")
+    if y.shape[0] != x.shape[0]:
+        raise ValueError("x and y must contain the same number of observations")
+    if not np.isfinite(x).all() or not np.isfinite(y).all():
+        raise ValueError("regression inputs must be finite")
+    if not (np.isnan(intercept) or np.isfinite(intercept)):
+        raise ValueError("intercept must be finite or NaN")
+    return x, y.reshape(-1, 1)
 
 
 def regression(
@@ -165,46 +99,84 @@ def regression(
     intercept: float = np.nan,
     estimate_se: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Perform least square regression.
+    """Least squares on an already weighted design and response.
 
-    Parameters
-    ----------
-    x : np.ndarray
-        Design matrix, shape (N, 2)
-    y : np.ndarray
-        Response variable, shape (N,)
-    intercept : float, optional
-        Fixed value for intercept. If NaN, intercept is estimated.
-    estimate_se : bool, optional
-        Whether to estimate standard errors, default True
-
-    Returns
-    -------
-    tuple[np.ndarray, np.ndarray]
-        Coefficients and standard errors. If estimate_se is False, the second element
-        is NaN array.
+    With a fixed intercept, the caller MUST subtract it from the raw response
+    before weighting (as get_coef does). Column zero is then excluded from the
+    fit. Coefficients always have shape (p, 1); SEs have shape (p,).
+    Singular free designs raise LinAlgError; SEs require positive residual df.
     """
-    # perform regression
-    xtx = x.T @ x
-    xty = x.T @ y
-    n, p = x.shape  # p should be 2 in this study
+    x, y = _regression_data(x, y, intercept)
+    n, p = x.shape
+    fixed = not np.isnan(intercept)
+    start = int(fixed)
+    free = x[:, start:]
+    k = free.shape[1]
+    gram = free.T @ free
+    rhs = free.T @ y
     coefs = np.zeros((p, 1))
-    if not np.isnan(intercept):
-        coefs[1] = xty[1] / xtx[1, 1]
+    if fixed:
         coefs[0] = intercept
-        k = p - 1
-    else:
-        coefs = np.linalg.solve(xtx, xty)
-        k = p
+    if k == 1:
+        if gram[0, 0] == 0:
+            raise np.linalg.LinAlgError("zero free-design column")
+        coefs[start:] = rhs / gram[0, 0]
+    elif k:
+        coefs[start:] = np.linalg.solve(gram, rhs)
     if not estimate_se:
         return coefs, np.full(p, np.nan)
+    if n <= k:
+        raise ValueError("standard errors require n > number of free coefficients")
+    residual = y - free @ coefs[start:]
+    variance = (residual.T @ residual).item() / (n - k)
+    se = np.zeros(p)
+    if k:
+        covariance = variance * np.linalg.solve(gram, np.eye(k))
+        se[start:] = np.sqrt(np.diag(covariance))
+    return coefs, se
 
-    ## calculate standard errors
-    err = y - x @ coefs
-    sigsq = err.T @ err / (n - k)
-    cov_beta = sigsq * np.linalg.inv(xtx)
-    coefs_se = np.sqrt(np.diag(cov_beta))
-    return coefs, coefs_se
+
+def regression_jk(
+    x: np.ndarray,
+    y: np.ndarray,
+    intercept: float = np.nan,
+    estimate_se: bool = True,
+    jackknife: bool = True,
+    nblocks: int = 200,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Auxiliary delete-block jackknife, using regression's response convention.
+
+    For B nonempty blocks, variance is (B-1)/B times the sum of squared
+    centered delete-block estimates. This is not the production SE estimator.
+    """
+    x, y = _regression_data(x, y, intercept)
+    coefs, se = regression(x, y, intercept, estimate_se and not jackknife)
+    if not estimate_se or not jackknife:
+        return coefs.ravel(), se
+    if not isinstance(nblocks, (int, np.integer)) or nblocks < 2:
+        raise ValueError("jackknife requires at least two blocks")
+    n, p = x.shape
+    edges = np.floor(np.linspace(0, n, min(nblocks, n) + 1)).astype(int)
+    blocks = list(zip(edges[:-1], edges[1:]))
+    if len(blocks) < 2:
+        raise ValueError("jackknife requires at least two observations")
+    # Direct deletion avoids cancellation of nearly equal cross-products.
+    deleted = np.empty((len(blocks), p))
+    for i, (lo, hi) in enumerate(blocks):
+        keep = np.r_[0:lo, hi:n]
+        deleted[i] = regression(x[keep], y[keep], intercept, False)[0].ravel()
+    centered = deleted - deleted.mean(axis=0)
+    se = np.sqrt((len(blocks) - 1) / len(blocks) * np.sum(centered**2, axis=0))
+    return coefs.ravel(), se
+
+
+def _vector(value, name, size=None, positive=False):
+    value = np.asarray(value, dtype=float)
+    if value.ndim != 1 or not len(value) or (size is not None and len(value) != size):
+        raise ValueError(f"{name} must be a nonempty vector of length {size}")
+    if not np.isfinite(value).all() or (positive and np.any(value <= 0)):
+        raise ValueError(f"{name} must be finite" + (" and positive" if positive else ""))
+    return value
 
 
 def get_coef(
@@ -238,6 +210,10 @@ def get_coef(
         If estimate_se=True: [intercept, coef, intercept_se, coef_se]
         If estimate_se=False: [intercept, coef, NaN, NaN]
     """
+    ldscore = _vector(ldscore, "ldscore")
+    sqrt_nprod = _vector(sqrt_nprod, "sqrt_nprod", len(ldscore), positive=True)
+    zprod = _vector(zprod, "zprod", len(ldscore))
+    weight = _vector(weight, "weight", len(ldscore), positive=True)
     zprod_adj = zprod.copy()
     if not np.isnan(intercept):
         zprod_adj -= intercept
@@ -285,6 +261,8 @@ def update_weights(weights: np.ndarray, preds: np.ndarray) -> np.ndarray:
     var_all[:, 2] = preds[:, 0] * preds[:, 1] + np.square(
         preds[:, 2]
     )
+    if not np.isfinite(var_all).all() or np.any(var_all <= 0):
+        raise ValueError("LDSC working variances must be finite and positive")
     return weights / var_all
 
 
@@ -297,9 +275,9 @@ def estimate_gc(
     ldscore: np.ndarray,
     crossld: np.ndarray,
     filter_idx: np.ndarray,
-    reg_w1: np.ndarray = np.array([1.0]),
-    reg_w2: np.ndarray = np.array([1.0]),
-    intercept: np.ndarray = np.array([np.nan, np.nan, np.nan]),
+    reg_w1: np.ndarray | None = None,
+    reg_w2: np.ndarray | None = None,
+    intercept: np.ndarray | None = None,
     estimate_se: bool = True,
 ) -> np.ndarray:
     """Estimate genetic covariance from LDSC regression.
@@ -333,7 +311,28 @@ def estimate_gc(
         pop2, popx] x [intercept, coef, intercept_se, coef_se].
         If estimate_se=False, standard errors are set to NaN.
     """
+    zscore = np.asarray(zscore, dtype=float)
+    n = np.asarray(n, dtype=float)
+    ldscore = np.asarray(ldscore, dtype=float)
     num_snp = len(zscore)
+    for name, value in [("zscore", zscore), ("n", n), ("ldscore", ldscore)]:
+        if value.shape != (num_snp, 2) or not np.isfinite(value).all():
+            raise ValueError(f"{name} must be finite with shape (N, 2)")
+    if np.any(n <= 0):
+        raise ValueError("sample sizes must be positive")
+    crossld = _vector(crossld, "crossld", num_snp)
+    filter_idx = np.asarray(filter_idx)
+    if filter_idx.dtype != np.bool_ or filter_idx.shape != (num_snp,):
+        raise ValueError("filter_idx must be a boolean vector of length N")
+    if filter_idx.sum() < 2:
+        raise ValueError("LDSC filter leaves fewer than two observations")
+    reg_w1 = np.ones(num_snp) if reg_w1 is None else np.broadcast_to(reg_w1, (num_snp,))
+    reg_w2 = np.ones(num_snp) if reg_w2 is None else np.broadcast_to(reg_w2, (num_snp,))
+    _vector(reg_w1, "reg_w1", num_snp, positive=True)
+    _vector(reg_w2, "reg_w2", num_snp, positive=True)
+    intercept = np.full(3, np.nan) if intercept is None else np.array(intercept, dtype=float, copy=True)
+    if intercept.shape != (3,) or np.isinf(intercept).any():
+        raise ValueError("intercept must contain three finite or NaN values")
     # Prepare data arrays
     z1 = zscore[:, 0]
     z2 = zscore[:, 1]
@@ -395,7 +394,7 @@ def ldscore_regression_gc(
     ldscore: np.ndarray,
     crossld: np.ndarray,
     filter_idx: np.ndarray,
-    intercept: np.ndarray = np.array([np.nan, np.nan, np.nan]),
+    intercept: np.ndarray | None = None,
     estimate_se: bool = True,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """LDSC regression for genetic covariance between two populations.
@@ -425,7 +424,7 @@ def ldscore_regression_gc(
     """
     # Estimate missing intercepts independently for each fit, without changing
     # the caller's array or the shared default used by subsequent calls.
-    intercept = np.array(intercept, dtype=float, copy=True)
+    intercept = np.full(3, np.nan) if intercept is None else np.array(intercept, dtype=float, copy=True)
     reg_w1 = 1.0 / np.maximum(ldscore[:, 0], 1.0)
     reg_w2 = 1.0 / np.maximum(ldscore[:, 1], 1.0)
 
@@ -490,7 +489,9 @@ def Run_Single_LDSC(
     tuple[float, float]
         Heritability and its standard error.
     """
-    # num_snp = len(zscore)
+    zscore = _vector(zscore, "zscore")
+    n = _vector(n, "n", len(zscore), positive=True)
+    ldscore = _vector(ldscore, "ldscore", len(zscore), positive=True)
 
     # Filter SNPs with Z-score squared > 30
     filter_idx = zscore**2 < 30
@@ -550,7 +551,7 @@ def Run_Cross_LDSC(
     n2: np.ndarray,
     ldscore2: np.ndarray,
     crossld: np.ndarray,
-    intercept: np.ndarray = np.array([np.nan, np.nan, np.nan]),
+    intercept: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Run LDSC regression for genetic covariance between two populations.
     Note: heritability have been clipped to >0, while genetic correlation maintains original estimates.

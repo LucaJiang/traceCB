@@ -226,7 +226,15 @@ def main(args, chr_num):
     celltype_proportion_percentage = celltype_proportion_df.loc[
         celltype_proportion_df["Cell_type"] == celltype, "Proportion"
     ].iloc[0]
+    proportions = celltype_proportion_df["Proportion"].to_numpy() / 100.0
+    if (not np.isfinite(proportions).all() or np.any(proportions < 0)
+            or np.any(proportions > 1) or not np.isclose(proportions.sum(), 1.0)):
+        raise ValueError("cell proportions must be finite, nonnegative and sum to 100%")
+    if not celltype_proportion_df["Cell_type"].is_unique:
+        raise ValueError("cell type names must be unique")
     celltype_proportion = celltype_proportion_percentage / 100.0
+    if celltype_proportion == 1:
+        raise ValueError("the multi-cell tissue model requires target proportion < 1")
 
     other_celltype_proportions = (
         celltype_proportion_df.loc[
@@ -235,13 +243,12 @@ def main(args, chr_num):
         / 100.0
     ).to_numpy()
 
+    # Ordered pairs of DISTINCT CELL TYPES, including equal proportions.
     pii_pij_sum = sum(
-        [
-            i * j
-            for i in other_celltype_proportions
-            for j in other_celltype_proportions
-            if i != j
-        ]
+        pi * pj
+        for i, pi in enumerate(other_celltype_proportions)
+        for j, pj in enumerate(other_celltype_proportions)
+        if i != j
     )
     pi2_omega_sum_const = 2 * celltype_proportion + pii_pij_sum / (
         1 - celltype_proportion
@@ -406,7 +413,7 @@ def main(args, chr_num):
         gene_res["TISSUE_SeSNP"] = count_eSNPs(pval_tissue)
 
         # Threshold check
-        if np.any(Omega_p >= 0.1):
+        if not np.isfinite(Omega_p).all() or np.any(Omega_p >= 0.1):
             gene_res["RUN_GMM"] = False
             summary_data.append((gene, gene_res))
             continue

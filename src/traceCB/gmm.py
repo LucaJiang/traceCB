@@ -44,6 +44,11 @@ def GMM(
     beta1_blue, se1_blue, beta2_blue, se2_blue : float
         GMM estimates for population 1 and population 2
     """
+    if se1 <= 0 or se2 <= 0:
+        raise ValueError("sampling SEs must be positive")
+    if ld1 <= 0 or ld2 <= 0 or Omega[0, 0] <= 0 or Omega[1, 1] <= 0:
+        # A zero/negative marginal genetic variance cannot define the moment.
+        return beta1, se1, beta2, se2
     A = np.eye(2)
     Betas = np.array([beta1, beta2]).reshape(-1, 1)
     # weight omega by ld
@@ -58,15 +63,17 @@ def GMM(
     # lambda
     lambda1 = np.array([1, Omegaj[0, 1] / Omegaj[0, 0]]).reshape(-1, 1)
     Lambda1_inv = A @ Omegaj @ A.T + SCSj - Omegaj[0, 0] * lambda1 @ lambda1.T
-    Lambda1 = np.linalg.inv(Lambda1_inv)
+    direction1 = np.linalg.solve(Lambda1_inv, lambda1)
     lambda2 = np.array([Omegaj[0, 1] / Omegaj[1, 1], 1]).reshape(-1, 1)
     Lambda2_inv = A @ Omegaj @ A.T + SCSj - Omegaj[1, 1] * lambda2 @ lambda2.T
-    Lambda2 = np.linalg.inv(Lambda2_inv)
+    direction2 = np.linalg.solve(Lambda2_inv, lambda2)
     # blue estimates
-    var1_blue = 1 / (lambda1.T @ Lambda1 @ lambda1).item()
-    beta1_blue = (var1_blue * lambda1.T @ Lambda1 @ Betas).item()
-    var2_blue = 1 / (lambda2.T @ Lambda2 @ lambda2).item()
-    beta2_blue = (var2_blue * lambda2.T @ Lambda2 @ Betas).item()
+    var1_blue = 1 / (lambda1.T @ direction1).item()
+    beta1_blue = (var1_blue * direction1.T @ Betas).item()
+    var2_blue = 1 / (lambda2.T @ direction2).item()
+    beta2_blue = (var2_blue * direction2.T @ Betas).item()
+    if not np.isfinite(var1_blue) or not np.isfinite(var2_blue):
+        raise ValueError("GMM conditional information must be finite")
     if var1_blue <= 0:
         beta1_blue = beta1
         se1_blue = se1
@@ -133,6 +140,12 @@ def GMMtissue(
     beta1_blue, se1_blue, beta2_blue, se2_blue: float
         GMM estimates for population 1 and population 2
     """
+    if se1 <= 0 or se2 <= 0 or se_t <= 0:
+        raise ValueError("sampling SEs must be positive")
+    if propt < 0 or propt > 1 or pi2_omega_o < 0:
+        raise ValueError("invalid tissue proportion or other-cell variance")
+    if ld1 <= 0 or ld2 <= 0 or Omega[0, 0] <= 0 or Omega[1, 1] <= 0:
+        return beta1, se1, beta2, se2
     Betas = np.array([beta1, beta2, beta_t]).reshape(-1, 1)
     A = np.array([[1.0, 0.0], [0.0, 1.0], [0.0, propt]])
     # weight omega by ld
@@ -149,16 +162,18 @@ def GMMtissue(
     )
     Lambda1_inv = A @ Omegaj @ A.T + SCSj - Omegaj[0, 0] * lambda1 @ lambda1.T
     Lambda1_inv[2, 2] += pi2_omega_o * ld2  # add weighted other-cell contribution
-    Lambda1 = np.linalg.inv(Lambda1_inv)
+    direction1 = np.linalg.solve(Lambda1_inv, lambda1)
     lambda2 = np.array([Omegaj[1, 0] / Omegaj[1, 1], 1, propt]).reshape(-1, 1)
     Lambda2_inv = A @ Omegaj @ A.T + SCSj - Omegaj[1, 1] * lambda2 @ lambda2.T
     Lambda2_inv[2, 2] += pi2_omega_o * ld2  # add weighted other-cell contribution
-    Lambda2 = np.linalg.inv(Lambda2_inv)
+    direction2 = np.linalg.solve(Lambda2_inv, lambda2)
     # blue estimates
-    var1_blue = 1 / (lambda1.T @ Lambda1 @ lambda1).item()
-    beta1_blue = (var1_blue * lambda1.T @ Lambda1 @ Betas).item()
-    var2_blue = 1 / (lambda2.T @ Lambda2 @ lambda2).item()
-    beta2_blue = (var2_blue * lambda2.T @ Lambda2 @ Betas).item()
+    var1_blue = 1 / (lambda1.T @ direction1).item()
+    beta1_blue = (var1_blue * direction1.T @ Betas).item()
+    var2_blue = 1 / (lambda2.T @ direction2).item()
+    beta2_blue = (var2_blue * direction2.T @ Betas).item()
+    if not np.isfinite(var1_blue) or not np.isfinite(var2_blue):
+        raise ValueError("GMM conditional information must be finite")
     if var1_blue <= 0:
         beta1_blue = beta1
         se1_blue = se1
@@ -242,6 +257,14 @@ def GMMtissueBoth(
     beta1_blue, se1_blue, beta2_blue, se2_blue: float
         GMM estimates for population 1 and population 2
     """
+    if se1 <= 0 or se2 <= 0 or se_t1 <= 0 or se_t2 <= 0:
+        raise ValueError("sampling SEs must be positive")
+    if propt1 < 0 or propt1 > 1 or propt2 < 0 or propt2 > 1:
+        raise ValueError("tissue proportions must lie in [0, 1]")
+    if pi2_omega_o1 < 0 or pi2_omega_o2 < 0:
+        raise ValueError("other-cell variances must be nonnegative")
+    if ld1 <= 0 or ld2 <= 0 or Omega[0, 0] <= 0 or Omega[1, 1] <= 0:
+        return beta1, se1, beta2, se2
     Betas = np.array([beta1, beta_t1, beta2, beta_t2]).reshape(-1, 1)
     A = np.array([[1.0, 0.0], [propt1, 0.0], [0.0, 1.0], [0.0, propt2]])
     # weight omega by ld
@@ -266,7 +289,7 @@ def GMMtissueBoth(
     Lambda1_inv = (
         A @ Omegaj @ A.T + Sigma_oj + SCSj - Omegaj[0, 0] * lambda1 @ lambda1.T
     )
-    Lambda1 = np.linalg.inv(Lambda1_inv)
+    direction1 = np.linalg.solve(Lambda1_inv, lambda1)
     lambda2 = (
         np.array(
             [Omegaj[1, 0], propt1 * Omegaj[1, 0], Omegaj[1, 1], propt2 * Omegaj[1, 1]]
@@ -276,12 +299,14 @@ def GMMtissueBoth(
     Lambda2_inv = (
         A @ Omegaj @ A.T + Sigma_oj + SCSj - Omegaj[1, 1] * lambda2 @ lambda2.T
     )
-    Lambda2 = np.linalg.inv(Lambda2_inv)
+    direction2 = np.linalg.solve(Lambda2_inv, lambda2)
     # blue estimates
-    var1_blue = 1 / (lambda1.T @ Lambda1 @ lambda1).item()
-    beta1_blue = (var1_blue * lambda1.T @ Lambda1 @ Betas).item()
-    var2_blue = 1 / (lambda2.T @ Lambda2 @ lambda2).item()
-    beta2_blue = (var2_blue * lambda2.T @ Lambda2 @ Betas).item()
+    var1_blue = 1 / (lambda1.T @ direction1).item()
+    beta1_blue = (var1_blue * direction1.T @ Betas).item()
+    var2_blue = 1 / (lambda2.T @ direction2).item()
+    beta2_blue = (var2_blue * direction2.T @ Betas).item()
+    if not np.isfinite(var1_blue) or not np.isfinite(var2_blue):
+        raise ValueError("GMM conditional information must be finite")
     if var1_blue <= 0:
         beta1_blue = beta1
         se1_blue = se1
@@ -300,7 +325,8 @@ if __name__ == "__main__":
     h1sq = 7e-3
     h2sq = 5e-3
     cor = 0.8
-    Omega = np.array([[h1sq, cor], [cor, h2sq]])  # covariance matrix
+    cov = cor * np.sqrt(h1sq * h2sq)
+    Omega = np.array([[h1sq, cov], [cov, h2sq]])  # covariance matrix
     # pi2_omega_o = 0.0001  # weighted other-cell contribution in tissue
     C2 = np.eye(2)  # genetic drift matrix
     C3 = np.eye(3)  # genetic drift matrix for GMMtissue
@@ -390,15 +416,3 @@ if __name__ == "__main__":
     print("\nGMMtissueBoth estimates:")
     print(f"beta1_blue = {beta1_blue:.6f}, se1_blue = {se1_blue:.6f}")
     print(f"beta2_blue = {beta2_blue:.6f}, se2_blue = {se2_blue:.6f}")
-
-# GMM estimates:
-# beta1_blue = -0.733634, se1_blue = 0.060011
-# beta2_blue = -2.021197, se2_blue = 0.257334
-
-# GMMtissue estimates:
-# beta1_blue = -0.732058, se1_blue = 0.060011
-# beta2_blue = -1.951153, se2_blue = 0.134176
-
-# GMMtissueBoth estimates:
-# beta1_blue = -0.805281, se1_blue = 0.058068
-# beta2_blue = -1.929212, se2_blue = 0.134127

@@ -1,0 +1,103 @@
+# Core audit and rerun, 2026-10-02
+
+Production branch: `fix/ldsc-core-rerun-20261002`, baseline `6248606`.
+Run root: `/home/wjiang49/traceCB_core_rerun_20261002`. Historical results are
+comparison data only. Current scope is three cohorts (EAS_eQTLGen, EAS_GTEx,
+AFR_eQTLGen), all seven curated simulation families, and EAS_eQTLGen-only
+S-LDSC / ORA / pathway analyses.
+
+## Demonstrated errors and statistical contracts
+
+* **Executed LDSC fixed-intercept SE:** `get_coef` supplies
+  $y_w=\sqrt{w}(y-c)$, so residuals must be $y_w-X_s\hat\beta_s$.
+  The free-slope covariance is
+  $[e^Te/(n-k)](X_s^TX_s)^{-1}$, with $k=p-1$ and fixed-intercept SE zero.
+  Scientific WLS point estimates, working weights, existing positive weight
+  floor and native heritability / correlation bounds are retained. No robust or
+  jackknife estimator replaces production SEs.
+* **Auxiliary regression:** the old fixed branch only solved coefficient 1.
+  All free slopes now solve their own Gram system; vector and column responses
+  share a documented return shape. Empty, nonfinite, nonpositive sample sizes or
+  weights and nonpositive residual degrees of freedom raise explicit errors;
+  singular systems raise `LinAlgError`, without pseudoinverse regularization.
+  Finite negative cross-LD is allowed. Single-population inverse-LD weighting
+  requires positive LD. Cross-population weights keep the established max(LD,1).
+* **Auxiliary jackknife (not executed by production):** for B delete-block
+  estimates the covariance is $(B-1)/B\sum_b(\beta_{(-b)}-\bar\beta)^2$.
+  The previous sample-covariance multiplier gave an SE inflation of
+  $\sqrt{B/(B-1)}$. Direct delete fits now handle scalar and multivariate cases
+  and use the same adjusted-response convention as `regression`.
+  This agrees with the pseudovalue normalization in
+  [upstream LDSC](https://github.com/bulik/ldsc/blob/master/ldscore/jackknife.py).
+* **GMM moment equations:** for target k, $\lambda=A\Omega_j[:,k]/\omega_{j,kk}$
+  and $V_k=A\Omega_jA^T+SCS+\Sigma_o-\omega_{j,kk}\lambda\lambda^T$.
+  Solving $V_kq=\lambda$ gives $\hat b=q^Tb/(\lambda^Tq)$ and
+  $SE^2=1/(\lambda^Tq)$. Both one- and two-tissue equations, including
+  off-diagonal sampling overlap and other-cell covariance, agree with an
+  independently whitened scalar GLS reference. Replacing matrix inverses by
+  solves leaves valid results unchanged. Native fallback for nonpositive
+  fitted variance is retained; unidentifiable zero/negative marginal genetic
+  variance now explicitly returns native estimates. Invalid sampling SEs,
+  proportions, or other-cell variance are rejected, without introducing floors.
+* **Tissue proportions:** distinct cell types must be selected by index, not by
+  unequal floating-point proportions. Equal-sized different cell types were
+  wrongly excluded from ordered cross terms. Current proportions are validated
+  for uniqueness, finite nonnegative values, and sum to 100%. Nonfinite LDSC
+  significance cannot pass the per-gene GMM gate.
+* **Unused PD utilities:** a zero-eigenvalue matrix is not positive definite.
+  Helpers now require finite symmetric matrices with strictly positive
+  eigenvalues, validate shrink factors, and preserve caller arrays. The legacy
+  explicit diagonal fallback remains; these helpers are not on production paths.
+
+## Validation and timings
+
+`tests/test_fixed_intercept_se.py` was restored from the reference run and
+independently expanded by `test_ldsc_audit.py` and `test_gmm_audit.py`.
+Analytic coverage includes c=0/1/0.37, heterogeneous per-SNP sample sizes,
+multiple free slopes, free intercepts, invalid shapes/weights, rank deficiency,
+empty filters, delete-block normalization, sample overlap, tissue covariance,
+and nonmutation. Exact logs and benchmark observations are in run provenance.
+
+The isolated SE-only source snapshot passes 75 tests and exactly reproduces the
+EAS_eQTLGen/QTD000021/chr22 historical pilot: 321 genes; GMM 143, tissue 72;
+traceC/traceCB eGenes 113/125; significant pairs 8,227/9,981.
+
+Five warmed, single-thread Numba measurements of 30,000 tissue GMM evaluations:
+inverse median **0.12921 s**, solve median **0.10654 s**, **1.213×** speedup;
+accumulated point estimates agree to 1e-12. Timings exclude compilation.
+
+The optional chr22 sharding arguments retain global replicate IDs and assign
+architectures before slicing genes. An exact paired check covers 2 replicates
+and 4 genes: 1,568 SNP rows and 40 gene-method rows match unsharded execution.
+Column-first LD selection avoids copying all gene annotations for each gene;
+representative values/order are independently checked against the original
+row-first expression. The formal chr22 campaign retains the reference run's
+5 scenarios × 100 replicates × 1,228 genes, not a small-window SNP limit.
+
+## Alleles, input reuse, and interpretation
+
+GTEx input content is audited directly; old script text or a historical report
+is not sufficient evidence to flip effects. The 22-chromosome source sample
+contains ALT-first effects after resolving multiallelic rsID matches. On the
+QTD000021/chr22 pilot all **818,610** harmonized tissue pairs match the expected
+ALT-to-target allele sign, with zero reversed effects or incompatible alleles.
+[GTEx effect definition](https://sites.google.com/broadinstitute.org/gtex-faqs/home).
+Coordinate conversion and GTEx enrichment remain explicitly outside scope.
+
+The real model continues to use identity sampling-error C and fixed LDSC
+intercepts [1,1,0], as in the established no-overlap analysis. Arbitrary overlap
+is tested in the public GMM kernels; no overlap parameter is inferred without
+data. Seed mappings and true/estimated omega modes remain unchanged. Increased
+significant calls must be interpreted jointly with null calibration and
+independent replication, not labelled new confirmed biology.
+
+## Reproduction
+
+```bash
+PYTHONPATH=src OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 NUMBA_NUM_THREADS=1 \
+  /opt/anaconda3/envs/py312/bin/python -m pytest -q
+```
+
+Runners in `rerun/` use explicit output roots, immutable input links, bounded
+inner threads, a shared admission budget, atomic state files, identity-aware
+resume, and independent scheduler locks. No shared editable install is used.

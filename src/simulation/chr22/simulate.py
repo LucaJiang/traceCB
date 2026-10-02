@@ -132,6 +132,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--propt", nargs="+", type=float, default=None)
     parser.add_argument("--pcausal", nargs="+", type=float, default=None)
     parser.add_argument("--nrep", type=int, default=1)
+    parser.add_argument("--rep_start", type=int, default=0,
+                        help="First global replicate ID for resumable shards.")
+    parser.add_argument("--gene_start", type=int, default=0,
+                        help="First eligible gene index after global architecture assignment.")
+    parser.add_argument("--gene_stop", type=int, default=None,
+                        help="Exclusive eligible gene index for a resumable shard.")
     parser.add_argument("--seed", type=int, default=20260429)
     parser.add_argument(
         "--architecture_probs",
@@ -527,9 +533,11 @@ class SldxrGeneLD:
         if gene_id not in self.gene_cols:
             raise KeyError(f"{gene_id} not found in s-ldxr LD score columns.")
         row_idx = [self.snp_to_row[snp] for snp in snps]
-        ld1 = self.pop1.iloc[row_idx][gene_id].to_numpy(dtype=np.float64)
-        ld2 = self.pop2.iloc[row_idx][gene_id].to_numpy(dtype=np.float64)
-        ldx = self.cross.iloc[row_idx][gene_id].to_numpy(dtype=np.float64)
+        # Select the one gene column before its rows to avoid copying every
+        # annotation for every simulated gene. Values and row order are unchanged.
+        ld1 = self.pop1[gene_id].iloc[row_idx].to_numpy(dtype=np.float64)
+        ld2 = self.pop2[gene_id].iloc[row_idx].to_numpy(dtype=np.float64)
+        ldx = self.cross[gene_id].iloc[row_idx].to_numpy(dtype=np.float64)
         return ld1, ld2, ldx
 
 
@@ -1203,6 +1211,10 @@ def run_single_simulation(args: argparse.Namespace) -> None:
     architecture_map = assign_gene_architectures(
         groups, args.architecture_probs, args.architecture_seed
     )
+    if args.gene_start or args.gene_stop is not None:
+        if args.max_snps_per_gene > 0:
+            raise ValueError("Gene sharding requires uncapped SNP windows to preserve RNG order.")
+        groups = groups[args.gene_start : args.gene_stop]
 
     pop1_reader = PlinkBedReader(pop1_prefix)
     pop2_reader = pop1_reader if one_prefix else PlinkBedReader(pop2_prefix)
@@ -1314,7 +1326,7 @@ def run_single_simulation(args: argparse.Namespace) -> None:
         f"Running {len(groups)} genes, n1={args.n1}, n2={args.n2}, nt={args.nt}, "
         f"nrep={args.nrep}, one_prefix={one_prefix}"
     )
-    for rep in range(args.nrep):
+    for rep in range(args.rep_start, args.rep_start + args.nrep):
         rep_rng = make_component_rng(
             args.seed,
             (rep,),
