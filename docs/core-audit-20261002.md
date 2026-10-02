@@ -120,3 +120,22 @@ of three QTL and three LD inputs. The reference run's audited reconstruction is
 ported here: per-gene counts are checked, and mismatches trigger exact native
 joins, NSNP and significant-count assertions. This affects export consistency,
 not the core model. All three selected cohorts will be recomputed and validated.
+
+### Production-discovered invalid working variance
+
+The first full real-data batch exposed a 1,589-SNP fit in
+EAS_eQTLGen/QTD000066/chr11 with one nonpositive cross working variance (minimum
+−0.866257). Its second marginal initial prediction reached −0.889670. The old
+implementation converted the resulting negative weight to the existing lower
+weight bound; this is not a valid variance model. The saved NPZ and independent
+reconstruction are in `provenance/invalid_ldsc_*`.
+
+No new variance floor is introduced. A failed main LDSC fit now produces an
+explicit `invalid_main` summary with native SNP counts and no GMM output. A failed
+tissue LDSC fit records `invalid_tissue` and retains valid traceC estimates.
+`LDSC_REASON` records the actual exception. Three integration tests verify these
+paths and the equal-cell-proportion cross term; the full suite passes **107 tests**.
+This runner-only correction is frozen separately. Simulations continue to import
+an immutable snapshot of the original tested core freeze `68c1b35`; no scientific
+simulation function is changed. Real-data tasks with obsolete identities must be
+rerun. Failed and superseded attempts remain distinguishable in logs/provenance.

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import gzip
 import json
 import os
@@ -59,7 +60,11 @@ def parse_args() -> argparse.Namespace:
         default=DEFAULT_EXPECTED_DEFINITIONS,
         help="Tracked annotation-definition checksums used to detect drift.",
     )
-    return parser.parse_args()
+    parser.add_argument("--workers", type=int, default=1, help="Independent chromosome validation processes (default: 1).")
+    args = parser.parse_args()
+    if args.workers < 1:
+        parser.error("--workers must be positive")
+    return args
 
 
 def require(path: Path) -> Path:
@@ -133,6 +138,168 @@ def compare_annotation_definitions(current: pd.DataFrame, expected_path: Path) -
     return len(left)
 
 
+_CHROMOSOME_CONTEXT: dict | None = None
+
+
+def initialize_chromosome_validation(context: dict) -> None:
+    """Install read-only inputs once per worker rather than once per task."""
+    global _CHROMOSOME_CONTEXT
+    _CHROMOSOME_CONTEXT = context
+
+
+def validate_chromosome(chrom: int) -> dict:
+    """Run all original within-chromosome checks without writing metadata."""
+    if _CHROMOSOME_CONTEXT is None:
+        raise RuntimeError("Chromosome validation context was not initialized")
+    context = _CHROMOSOME_CONTEXT
+    args = context["args"]
+    bfile_prefix = context["bfile_prefix"]
+    frq_prefix = context["frq_prefix"]
+    baseline_prefix = context["baseline_prefix"]
+    weights_prefix = context["weights_prefix"]
+    regression_snps = context["regression_snps"]
+    annots = context["annots"]
+    selected_by_study = context["selected_by_study"]
+    first_annot_prefix = context["first_annot_prefix"]
+    reference_hm3: set[str] = set()
+    weights_all: set[str] = set()
+    source_position_matches = 0
+    source_position_mismatches = 0
+    bfile = prefix_path(bfile_prefix, chrom, ".bim")
+    require(prefix_path(bfile_prefix, chrom, ".bed"))
+    fam = require(prefix_path(bfile_prefix, chrom, ".fam"))
+    require(prefix_path(frq_prefix, chrom, ".frq"))
+    current_fam_count = sum(1 for line in fam.open() if line.strip())
+
+    bim = pd.read_csv(
+        require(bfile),
+        sep=r"\s+",
+        header=None,
+        usecols=[0, 1, 3, 4, 5],
+        names=["CHR", "SNP", "BP", "A1", "A2"],
+        dtype={"SNP": str},
+    )
+    if (bim["CHR"] != chrom).any() or bim["SNP"].duplicated().any():
+        raise ValueError(f"Invalid chromosome or duplicate SNP IDs in {bfile}")
+    bim_positions = dict(zip(bim["SNP"], bim["BP"], strict=True))
+    in_hm3 = bim["SNP"].isin(regression_snps)
+    reference_hm3.update(bim.loc[in_hm3, "SNP"])
+    if chrom == 6:
+        mhc = bim.loc[in_hm3 & bim["BP"].between(25_000_000, 34_000_000), "SNP"]
+        if not mhc.empty:
+            raise ValueError("The HapMap3 non-MHC list contains MHC variants")
+
+    baseline_ld = prefix_path(baseline_prefix, chrom, ".l2.ldscore.gz")
+    baseline_annot = prefix_path(baseline_prefix, chrom, ".annot.gz")
+    require(prefix_path(baseline_prefix, chrom, ".l2.M"))
+    require(prefix_path(baseline_prefix, chrom, ".l2.M_5_50"))
+    require(baseline_annot)
+    with gzip.open(baseline_annot, "rt") as handle:
+        next(handle)
+        baseline_annot_rows = sum(1 for _ in handle)
+    if baseline_annot_rows != len(bim):
+        raise ValueError(
+            f"Release mismatch: baseline annotation has {baseline_annot_rows} rows "
+            f"but EUR BIM has {len(bim)} rows on chr{chrom}"
+        )
+    header = pd.read_csv(require(baseline_ld), sep=r"\s+", nrows=0)
+    n_categories = len(header.columns) - 3
+    if n_categories != 97:
+        raise ValueError(
+            f"Expected EUR baseline-LD v2.2 with 97 annotations; "
+            f"found {n_categories} on chromosome {chrom}"
+        )
+    baseline = pd.read_csv(
+        baseline_ld,
+        sep=r"\s+",
+        usecols=["CHR", "SNP", "BP"],
+        dtype={"SNP": str},
+    )
+    expected_bp = baseline["SNP"].map(bim_positions)
+    baseline_shared = expected_bp.notna()
+    if (expected_bp[baseline_shared] != baseline.loc[baseline_shared, "BP"]).any():
+        raise ValueError(f"EUR baseline-LD/BIM identifier-position mismatch on chr{chrom}")
+
+    weight_path = prefix_path(weights_prefix, chrom, ".l2.ldscore.gz")
+    weights = pd.read_csv(
+        require(weight_path),
+        sep=r"\s+",
+        usecols=["CHR", "SNP", "BP"],
+        dtype={"SNP": str},
+    )
+    expected_bp = weights["SNP"].map(bim_positions)
+    weights_shared = expected_bp.notna()
+    if (expected_bp[weights_shared] != weights.loc[weights_shared, "BP"]).any():
+        raise ValueError(f"EUR weights/BIM identifier-position mismatch on chr{chrom}")
+    weights_all.update(weights["SNP"])
+
+    frq = pd.read_csv(
+        prefix_path(frq_prefix, chrom, ".frq"),
+        sep=r"\s+",
+        usecols=["CHR", "SNP", "A1", "A2", "MAF"],
+        dtype={"SNP": str},
+    )
+    if len(frq) != len(bim) or set(frq["SNP"]) != set(bim["SNP"]):
+        raise ValueError(f"EUR frequency/BIM SNP mismatch on chr{chrom}")
+
+    # Every thin annotation is generated in the same EUR BIM order. Check
+    # all headers and one full row count per chromosome; LDSC checks every
+    # annotation's row count when custom LD scores are computed.
+    for prefix in annots["AnnotPrefix"].drop_duplicates():
+        annot_path = Path(f"{prefix}{chrom}.annot.gz")
+        with gzip.open(require(annot_path), "rt") as handle:
+            if not handle.readline().strip():
+                raise ValueError(f"Empty annotation header: {annot_path}")
+    first_annot = Path(f"{first_annot_prefix}{chrom}.annot.gz")
+    with gzip.open(first_annot, "rt") as handle:
+        next(handle)
+        annot_rows = sum(1 for _ in handle)
+    if annot_rows != len(bim):
+        raise ValueError(f"Annotation/BIM row mismatch on chr{chrom}")
+
+    for study in STUDIES:
+        info_path = args.study_dir / study / "INFO" / f"chr{chrom}.csv"
+        info = pd.read_csv(
+            require(info_path),
+            usecols=["GENE", "RSID", "POS"],
+            dtype={"GENE": str, "RSID": str},
+        )
+        info["GENE"] = info["GENE"].str.split(".").str[0]
+        info = info[info["GENE"].isin(selected_by_study[study])]
+        expected = info["RSID"].map(bim_positions)
+        shared = expected.notna()
+        source_position_matches += int((expected[shared] == info.loc[shared, "POS"]).sum())
+        source_position_mismatches += int((expected[shared] != info.loc[shared, "POS"]).sum())
+
+    if args.check_custom_ldscores:
+        for prefix in annots["AnnotPrefix"].drop_duplicates():
+            path = Path(f"{prefix}{chrom}.l2.ldscore.gz")
+            custom_header = pd.read_csv(require(path), sep=r"\s+", nrows=0)
+            if list(custom_header.columns[:3]) != ["CHR", "SNP", "BP"]:
+                raise ValueError(f"Malformed custom LD score: {path}")
+
+    report = {
+        "chromosome": chrom,
+        "eur_reference_snps": len(bim),
+        "eur_hm3_non_mhc_snps": int(in_hm3.sum()),
+        "baseline_ld_snps": len(baseline),
+        "baseline_ld_snps_in_eur_bim": int(baseline_shared.sum()),
+        "baseline_annotation_rows": baseline_annot_rows,
+        "weight_snps": len(weights),
+        "weight_snps_in_eur_bim": int(weights_shared.sum()),
+        "eur_reference_individuals": current_fam_count,
+    }
+    return {
+        "report": report,
+        "baseline_categories": n_categories,
+        "fam_count": current_fam_count,
+        "reference_hm3": reference_hm3,
+        "weights_all": weights_all,
+        "source_position_matches": source_position_matches,
+        "source_position_mismatches": source_position_mismatches,
+    }
+
+
 def main() -> None:
     args = parse_args()
     result_dir = args.result_dir.resolve()
@@ -191,139 +358,47 @@ def main() -> None:
 
     baseline_categories: int | None = None
     fam_count: int | None = None
-    for chrom in range(1, 23):
-        bfile = prefix_path(bfile_prefix, chrom, ".bim")
-        require(prefix_path(bfile_prefix, chrom, ".bed"))
-        fam = require(prefix_path(bfile_prefix, chrom, ".fam"))
-        require(prefix_path(frq_prefix, chrom, ".frq"))
-        current_fam_count = sum(1 for line in fam.open() if line.strip())
+    context = {
+        "args": args,
+        "bfile_prefix": bfile_prefix,
+        "frq_prefix": frq_prefix,
+        "baseline_prefix": baseline_prefix,
+        "weights_prefix": weights_prefix,
+        "regression_snps": regression_snps,
+        "annots": annots,
+        "selected_by_study": selected_by_study,
+        "first_annot_prefix": first_annot_prefix,
+    }
+    if args.workers == 1:
+        initialize_chromosome_validation(context)
+        chromosome_results = [validate_chromosome(chrom) for chrom in range(1, 23)]
+    else:
+        with concurrent.futures.ProcessPoolExecutor(
+            max_workers=args.workers,
+            initializer=initialize_chromosome_validation,
+            initargs=(context,),
+        ) as executor:
+            # map preserves chromosome order and propagates every child error.
+            chromosome_results = list(executor.map(validate_chromosome, range(1, 23)))
+    for result in sorted(chromosome_results, key=lambda item: item["report"]["chromosome"]):
+        current_fam_count = result["fam_count"]
         if fam_count is None:
             fam_count = current_fam_count
         elif current_fam_count != fam_count:
             raise ValueError("EUR PLINK sample count differs across chromosomes")
-
-        bim = pd.read_csv(
-            require(bfile),
-            sep=r"\s+",
-            header=None,
-            usecols=[0, 1, 3, 4, 5],
-            names=["CHR", "SNP", "BP", "A1", "A2"],
-            dtype={"SNP": str},
-        )
-        if (bim["CHR"] != chrom).any() or bim["SNP"].duplicated().any():
-            raise ValueError(f"Invalid chromosome or duplicate SNP IDs in {bfile}")
-        bim_positions = dict(zip(bim["SNP"], bim["BP"], strict=True))
-        in_hm3 = bim["SNP"].isin(regression_snps)
-        reference_hm3.update(bim.loc[in_hm3, "SNP"])
-        if chrom == 6:
-            mhc = bim.loc[in_hm3 & bim["BP"].between(25_000_000, 34_000_000), "SNP"]
-            if not mhc.empty:
-                raise ValueError("The HapMap3 non-MHC list contains MHC variants")
-
-        baseline_ld = prefix_path(baseline_prefix, chrom, ".l2.ldscore.gz")
-        baseline_annot = prefix_path(baseline_prefix, chrom, ".annot.gz")
-        require(prefix_path(baseline_prefix, chrom, ".l2.M"))
-        require(prefix_path(baseline_prefix, chrom, ".l2.M_5_50"))
-        require(baseline_annot)
-        with gzip.open(baseline_annot, "rt") as handle:
-            next(handle)
-            baseline_annot_rows = sum(1 for _ in handle)
-        if baseline_annot_rows != len(bim):
-            raise ValueError(
-                f"Release mismatch: baseline annotation has {baseline_annot_rows} rows "
-                f"but EUR BIM has {len(bim)} rows on chr{chrom}"
-            )
-        header = pd.read_csv(require(baseline_ld), sep=r"\s+", nrows=0)
-        n_categories = len(header.columns) - 3
+        n_categories = result["baseline_categories"]
         if baseline_categories is None:
             baseline_categories = n_categories
         if n_categories != 97 or baseline_categories != n_categories:
             raise ValueError(
                 f"Expected EUR baseline-LD v2.2 with 97 annotations; "
-                f"found {n_categories} on chromosome {chrom}"
+                f"found {n_categories} on chromosome {result['report']['chromosome']}"
             )
-        baseline = pd.read_csv(
-            baseline_ld,
-            sep=r"\s+",
-            usecols=["CHR", "SNP", "BP"],
-            dtype={"SNP": str},
-        )
-        expected_bp = baseline["SNP"].map(bim_positions)
-        baseline_shared = expected_bp.notna()
-        if (expected_bp[baseline_shared] != baseline.loc[baseline_shared, "BP"]).any():
-            raise ValueError(f"EUR baseline-LD/BIM identifier-position mismatch on chr{chrom}")
-
-        weight_path = prefix_path(weights_prefix, chrom, ".l2.ldscore.gz")
-        weights = pd.read_csv(
-            require(weight_path),
-            sep=r"\s+",
-            usecols=["CHR", "SNP", "BP"],
-            dtype={"SNP": str},
-        )
-        expected_bp = weights["SNP"].map(bim_positions)
-        weights_shared = expected_bp.notna()
-        if (expected_bp[weights_shared] != weights.loc[weights_shared, "BP"]).any():
-            raise ValueError(f"EUR weights/BIM identifier-position mismatch on chr{chrom}")
-        weights_all.update(weights["SNP"])
-
-        frq = pd.read_csv(
-            prefix_path(frq_prefix, chrom, ".frq"),
-            sep=r"\s+",
-            usecols=["CHR", "SNP", "A1", "A2", "MAF"],
-            dtype={"SNP": str},
-        )
-        if len(frq) != len(bim) or set(frq["SNP"]) != set(bim["SNP"]):
-            raise ValueError(f"EUR frequency/BIM SNP mismatch on chr{chrom}")
-
-        # Every thin annotation is generated in the same EUR BIM order. Check
-        # all headers and one full row count per chromosome; LDSC checks every
-        # annotation's row count when custom LD scores are computed.
-        for prefix in annots["AnnotPrefix"].drop_duplicates():
-            annot_path = Path(f"{prefix}{chrom}.annot.gz")
-            with gzip.open(require(annot_path), "rt") as handle:
-                if not handle.readline().strip():
-                    raise ValueError(f"Empty annotation header: {annot_path}")
-        first_annot = Path(f"{first_annot_prefix}{chrom}.annot.gz")
-        with gzip.open(first_annot, "rt") as handle:
-            next(handle)
-            annot_rows = sum(1 for _ in handle)
-        if annot_rows != len(bim):
-            raise ValueError(f"Annotation/BIM row mismatch on chr{chrom}")
-
-        for study in STUDIES:
-            info_path = args.study_dir / study / "INFO" / f"chr{chrom}.csv"
-            info = pd.read_csv(
-                require(info_path),
-                usecols=["GENE", "RSID", "POS"],
-                dtype={"GENE": str, "RSID": str},
-            )
-            info["GENE"] = info["GENE"].str.split(".").str[0]
-            info = info[info["GENE"].isin(selected_by_study[study])]
-            expected = info["RSID"].map(bim_positions)
-            shared = expected.notna()
-            source_position_matches += int((expected[shared] == info.loc[shared, "POS"]).sum())
-            source_position_mismatches += int((expected[shared] != info.loc[shared, "POS"]).sum())
-
-        if args.check_custom_ldscores:
-            for prefix in annots["AnnotPrefix"].drop_duplicates():
-                path = Path(f"{prefix}{chrom}.l2.ldscore.gz")
-                custom_header = pd.read_csv(require(path), sep=r"\s+", nrows=0)
-                if list(custom_header.columns[:3]) != ["CHR", "SNP", "BP"]:
-                    raise ValueError(f"Malformed custom LD score: {path}")
-
-        report.append(
-            {
-                "chromosome": chrom,
-                "eur_reference_snps": len(bim),
-                "eur_hm3_non_mhc_snps": int(in_hm3.sum()),
-                "baseline_ld_snps": len(baseline),
-                "baseline_ld_snps_in_eur_bim": int(baseline_shared.sum()),
-                "baseline_annotation_rows": baseline_annot_rows,
-                "weight_snps": len(weights),
-                "weight_snps_in_eur_bim": int(weights_shared.sum()),
-                "eur_reference_individuals": current_fam_count,
-            }
-        )
+        report.append(result["report"])
+        reference_hm3.update(result["reference_hm3"])
+        weights_all.update(result["weights_all"])
+        source_position_matches += result["source_position_matches"]
+        source_position_mismatches += result["source_position_mismatches"]
 
     if source_position_mismatches:
         raise ValueError(

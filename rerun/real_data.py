@@ -136,13 +136,20 @@ def _job_run(job):
     from identity import job_identity
     state['identity'] = job_identity(job)
     previous = output/'job_state.json'
+    if previous.exists():
+        prior=json.loads(previous.read_text())
+        atomic_json(ROOT/'provenance/job_attempts'/job['task_id']/f'attempt_{prior.get("attempt",0)}.json',prior)
     state['attempt'] = 1 + (json.loads(previous.read_text()).get('attempt', 0) if previous.exists() else 0)
     atomic_json(previous, state)
     calls, kernels = [], []
     original_ldsc, original_kernel = runner.Run_Cross_LDSC, runner.run_gmm_kernel
 
     def capture_ldsc(*args, **kwargs):
-        omega, se = original_ldsc(*args, **kwargs)
+        try:
+            omega, se = original_ldsc(*args, **kwargs)
+        except (ValueError, np.linalg.LinAlgError) as exc:
+            calls.append((None, str(exc)))
+            raise
         calls.append((omega.copy(), se.copy()))
         return omega, se
 
@@ -152,6 +159,10 @@ def _job_run(job):
 
     runner.Run_Cross_LDSC, runner.run_gmm_kernel = capture_ldsc, capture_kernel
     try:
+        # Remove only this run's stale task artifacts before a new attempt.
+        for stale in output.glob('*.parquet'):
+            assert stale.resolve().is_relative_to(ROOT)
+            stale.unlink()
         runner.main(SimpleNamespace(studyid=job['study'], celltype=job['cell_type'],
                                     main_dir=str(OUT/job['cohort'])), job['chromosome'])
         s = pd.read_csv(output/'summary.csv')
@@ -167,6 +178,10 @@ def _job_run(job):
                 for stage in (['main', 'tissue'] if run else ['main']):
                     omega, se = calls[ci]
                     ci += 1
+                    if omega is None:
+                        entry[f'{stage}_invalid_reason'] = se
+                        assert row.LDSC_STATUS == f'invalid_{stage}'
+                        continue
                     clipped = omega.copy()
                     clipped[0,1], _ = runner.clip_correlation(omega[0,0],omega[1,1],omega[0,1])
                     clipped[1,0] = clipped[0,1]
@@ -201,6 +216,8 @@ def _job_run(job):
         pd.DataFrame(diagnostics).to_csv(output/'ldsc_diagnostics.csv',index=False)
         new = stats(s)
         assert new['run_tissue'] == sum(kernels)
+        new['invalid_main'] = int((s.LDSC_STATUS=='invalid_main').sum())
+        new['invalid_tissue'] = int((s.LDSC_STATUS=='invalid_tissue').sum())
         comparison = dict(corrected=new, parquet_count=len(expected_files), parquet_nan_counts=nan_counts)
         if job['baseline_available']:
             old = pd.read_csv(job['legacy_summary'])
@@ -209,7 +226,8 @@ def _job_run(job):
             assert a.index.equals(b.index)
             equal = {}
             for col in ['NSNP','H1SQ','H2SQ','TAR_SeSNP','AUX_SeSNP','TISSUE_SeSNP']:
-                equal[col] = bool(np.allclose(a[col],b[col],rtol=1e-12,atol=1e-15,equal_nan=True))
+                valid = a.LDSC_STATUS != 'invalid_main' if col in ['H1SQ','H2SQ'] else np.full(len(a),True)
+                equal[col] = bool(np.allclose(a.loc[valid,col],b.loc[valid,col],rtol=1e-12,atol=1e-15,equal_nan=True))
                 assert equal[col], f'Unexpected point/input change: {col}'
             comparison['unchanged_columns'] = equal
             for col in ['H1SQSE','H2SQSE']:

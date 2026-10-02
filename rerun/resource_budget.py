@@ -38,8 +38,11 @@ def lease(task_id, memory_gib=4, cpus=1):
             fcntl.flock(f,fcntl.LOCK_EX)
             active=[]
             for p in CONTROL.glob('lease_*.json'):
-                entry=json.loads(p.read_text())
-                if not psutil.pid_exists(entry['pid']):p.unlink();continue
+                try:
+                    entry=json.loads(p.read_text())
+                except FileNotFoundError:
+                    continue  # a finishing worker released its reservation
+                if not psutil.pid_exists(entry['pid']):p.unlink(missing_ok=True);continue
                 active.append(entry)
             vm=psutil.virtual_memory()
             committed=sum(x['memory_bytes'] for x in active)

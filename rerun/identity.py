@@ -7,8 +7,9 @@ REPO=Path(__file__).resolve().parents[1]
 def digest(value):return hashlib.sha256(json.dumps(value,sort_keys=True,default=str).encode()).hexdigest()
 @functools.lru_cache(None)
 def source_identity():
-    files=sorted((REPO/'src/traceCB').rglob('*.py'))+sorted((REPO/'src/simulation').rglob('*.py'))+sorted((REPO/'src/simulation').rglob('*.sh'))
-    return digest([(str(p.relative_to(REPO)),hashlib.sha256(p.read_bytes()).hexdigest()) for p in files])
+    source=Path(os.environ.get('TRACECB_SCIENCE_SOURCE_ROOT',str(REPO/'src')))
+    files=sorted((source/'traceCB').rglob('*.py'))+sorted((source/'simulation').rglob('*.py'))+sorted((source/'simulation').rglob('*.sh'))
+    return digest([('src/'+str(p.relative_to(source)),hashlib.sha256(p.read_bytes()).hexdigest()) for p in files])
 
 def file_identity(paths):
     result=[]

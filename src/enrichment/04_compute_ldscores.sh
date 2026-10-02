@@ -72,7 +72,11 @@ run_one() {
   fi
 
   echo "[l2] ${annot_id} chr${chrom}"
-  python "${LDSC_DIR}/ldsc.py" \
+  local runner=()
+  if [[ -n "${TRACECB_JOB_RUNNER:-}" ]]; then
+    runner=(python "${TRACECB_JOB_RUNNER}" --task "sldsc_l2_${annot_id}_chr${chrom}" --memory-gib 4 --)
+  fi
+  "${runner[@]}" python "${LDSC_DIR}/ldsc.py" \
     --l2 \
     --bfile "${BFILE_PREFIX}${chrom}" \
     --ld-wind-cm 1 \

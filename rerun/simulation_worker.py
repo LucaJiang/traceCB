@@ -1,15 +1,17 @@
 """Run curated setting commands with immutable cached genotype/LD inputs."""
 import contextlib,importlib.util,json,os,pathlib,resource,sys,time,traceback
 REPO=pathlib.Path(__file__).resolve().parents[1];ROOT=pathlib.Path(os.environ.get('TRACECB_RUN_ROOT','/home/wjiang49/traceCB_core_rerun_20261002'))
+SOURCE=ROOT/'cache/source_stages/production_core_68c1b35/src'
+os.environ['TRACECB_SCIENCE_SOURCE_ROOT']=str(SOURCE)
 for k in ['OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS','NUMEXPR_NUM_THREADS','NUMBA_NUM_THREADS']:os.environ[k]='1'
 os.environ.update(NUMBA_CACHE_DIR=str(ROOT/'cache/simulation/numba_v2'),MPLCONFIGDIR=str(ROOT/'cache/simulation/matplotlib'),TMPDIR=str(ROOT/'tmp'),PYTHONPYCACHEPREFIX=str(ROOT/'cache/simulation/pycache'))
-sys.path[:0]=[str(REPO/'src'),str(REPO/'src/simulation'),str(REPO/'src/simulation/experiments')]
+sys.path[:0]=[str(SOURCE),str(SOURCE/'simulation'),str(SOURCE/'simulation/experiments')]
 import numpy as np
 import simulation
 import traceCB
 import traceCB.ldsc
-assert pathlib.Path(traceCB.__file__).resolve()==REPO/'src/traceCB/__init__.py'
-assert pathlib.Path(traceCB.ldsc.__file__).resolve()==REPO/'src/traceCB/ldsc.py'
+assert pathlib.Path(traceCB.__file__).resolve()==SOURCE/'traceCB/__init__.py'
+assert pathlib.Path(traceCB.ldsc.__file__).resolve()==SOURCE/'traceCB/ldsc.py'
 GENOTYPES={};MODULES={};LDS=None
 ORIGINAL_GET_GENOTYPE=simulation.get_genotype
 

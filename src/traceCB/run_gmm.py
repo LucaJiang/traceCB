@@ -279,6 +279,8 @@ def main(args, chr_num):
     summary_data = []  # Collect results in a list first (faster than appending to DF)
     summary_columns = [
         "NSNP",
+        "LDSC_STATUS",
+        "LDSC_REASON",
         "H1SQ",
         "H1SQSE",
         "H2SQ",
@@ -344,6 +346,8 @@ def main(args, chr_num):
         gene_df.dropna(axis=0, how="any", inplace=True)
         nsnp = gene_df.shape[0]
         gene_res["NSNP"] = nsnp
+        gene_res["LDSC_STATUS"] = "insufficient_snps" if nsnp < 100 else "ok"
+        gene_res["LDSC_REASON"] = ""
 
         if nsnp < 100:
             summary_data.append((gene, gene_res))
@@ -374,17 +378,27 @@ def main(args, chr_num):
 
         ld_x = gene_df.LD_x.to_numpy()
 
-        # Run LDSC
-        Omega, Omega_se = Run_Cross_LDSC(
-            beta_tar / se_tar,
-            n_tar,
-            ld_tar,
-            beta_aux / se_aux,
-            n_aux,
-            ld_aux,
-            ld_x,
-            np.array([1.0, 1.0, 0.0]),
-        )
+        # Native summaries are available even when a genetic-moment fit fails.
+        gene_res["TAR_SeSNP"] = count_eSNPs(pval_tar)
+        gene_res["AUX_SeSNP"] = count_eSNPs(pval_aux)
+        gene_res["TISSUE_SeSNP"] = count_eSNPs(pval_tissue)
+        try:
+            Omega, Omega_se = Run_Cross_LDSC(
+                beta_tar / se_tar,
+                n_tar,
+                ld_tar,
+                beta_aux / se_aux,
+                n_aux,
+                ld_aux,
+                ld_x,
+                np.array([1.0, 1.0, 0.0]),
+            )
+        except (ValueError, np.linalg.LinAlgError) as exc:
+            gene_res["RUN_GMM"] = False
+            gene_res["LDSC_STATUS"] = "invalid_main"
+            gene_res["LDSC_REASON"] = str(exc)
+            summary_data.append((gene, gene_res))
+            continue
 
         cor_original = Omega[0, 1] / (
             Omega[0, 0] ** 0.5 * Omega[1, 1] ** 0.5 + MIN_FLOAT
@@ -426,36 +440,41 @@ def main(args, chr_num):
         pi2_omega_sum = 0.0
         run_gmm_tissue = True  # set default to run GMM with tissue
 
-        aux_Omega_matrix, aux_Omega_matrix_se = Run_Cross_LDSC(
-            beta_aux / se_aux,
-            n_aux,
-            ld_aux,
-            beta_tissue / se_tissue,
-            n_tissue,
-            ld_aux,
-            ld_aux,
-            np.array([1.0, 1.0, 0.0]),
-        )
-
-        aux_Omega_matrix[0, 1], _ = clip_correlation(
-            aux_Omega_matrix[0, 0], aux_Omega_matrix[1, 1], aux_Omega_matrix[0, 1]
-        )
-        aux_Omega_matrix[1, 0] = aux_Omega_matrix[0, 1]
-
-        if np.all(z2p(aux_Omega_matrix / aux_Omega_matrix_se) < 0.10):
-            pi2_omega_sum = (
-                aux_Omega_matrix[1, 1]
-                - celltype_proportion**2 * Omega[1, 1]
-                - pi2_omega_sum_const
-                * np.maximum(
-                    aux_Omega_matrix[0, 1] - celltype_proportion * Omega[1, 1], 0
-                )
+        try:
+            aux_Omega_matrix, aux_Omega_matrix_se = Run_Cross_LDSC(
+                beta_aux / se_aux,
+                n_aux,
+                ld_aux,
+                beta_tissue / se_tissue,
+                n_tissue,
+                ld_aux,
+                ld_aux,
+                np.array([1.0, 1.0, 0.0]),
             )
-            gene_res["SIGMAO"] = pi2_omega_sum
-            if pi2_omega_sum < 0:
+    
+            aux_Omega_matrix[0, 1], _ = clip_correlation(
+                aux_Omega_matrix[0, 0], aux_Omega_matrix[1, 1], aux_Omega_matrix[0, 1]
+            )
+            aux_Omega_matrix[1, 0] = aux_Omega_matrix[0, 1]
+    
+            if np.all(z2p(aux_Omega_matrix / aux_Omega_matrix_se) < 0.10):
+                pi2_omega_sum = (
+                    aux_Omega_matrix[1, 1]
+                    - celltype_proportion**2 * Omega[1, 1]
+                    - pi2_omega_sum_const
+                    * np.maximum(
+                        aux_Omega_matrix[0, 1] - celltype_proportion * Omega[1, 1], 0
+                    )
+                )
+                gene_res["SIGMAO"] = pi2_omega_sum
+                if pi2_omega_sum < 0:
+                    run_gmm_tissue = False
+            else:
                 run_gmm_tissue = False
-        else:
+        except (ValueError, np.linalg.LinAlgError) as exc:
             run_gmm_tissue = False
+            gene_res["LDSC_STATUS"] = "invalid_tissue"
+            gene_res["LDSC_REASON"] = str(exc)
 
         # ------------------------------------------------------------------
         # Run GMM (Parallelized Kernel)

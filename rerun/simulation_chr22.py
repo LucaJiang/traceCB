@@ -1,12 +1,14 @@
 """Seed-preserving chr22 shards using the supplied simulation driver."""
 import argparse,collections,concurrent.futures,contextlib,csv,functools,json,multiprocessing,os,pathlib,pickle,resource,sys,time,traceback
 REPO=pathlib.Path(__file__).resolve().parents[1];ROOT=pathlib.Path(os.environ.get('TRACECB_RUN_ROOT','/home/wjiang49/traceCB_core_rerun_20261002'));INPUT=ROOT/'results/simulation/chr22/inputs/chr22_eqtl'
+SOURCE=ROOT/'cache/source_stages/production_core_68c1b35/src'
+os.environ['TRACECB_SCIENCE_SOURCE_ROOT']=str(SOURCE)
 for k in ['OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS','NUMEXPR_NUM_THREADS','NUMBA_NUM_THREADS']:os.environ[k]='1'
 os.environ['NUMBA_CACHE_DIR']=str(ROOT/'cache/simulation/chr22_numba')
-sys.path[:0]=[str(REPO/'src/simulation/chr22'),str(REPO/'src')]
+sys.path[:0]=[str(SOURCE/'simulation/chr22'),str(SOURCE)]
 import traceCB, traceCB.ldsc
-assert pathlib.Path(traceCB.__file__).resolve()==REPO/'src/traceCB/__init__.py'
-assert pathlib.Path(traceCB.ldsc.__file__).resolve()==REPO/'src/traceCB/ldsc.py'
+assert pathlib.Path(traceCB.__file__).resolve()==SOURCE/'traceCB/__init__.py'
+assert pathlib.Path(traceCB.ldsc.__file__).resolve()==SOURCE/'traceCB/ldsc.py'
 import simulate as sim
 import numpy as np
 ROWS=None;GROUPS=None;LD=None
@@ -115,6 +117,7 @@ def pool(workers):
  import fcntl
  lock=(ROOT/'control/chr22_scheduler.lock').open('a');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
  jobs=json.loads((ROOT/'provenance/simulation/chr22_plan.json').read_text());pending=[]
+ for j in jobs:j['artifact_path']=str(ROOT/'results/simulation/chr22/parts'/j['id'])
  def update():
   states=[]
   for j in jobs:

@@ -85,7 +85,11 @@ run_one() {
   fi
 
   echo "[h2] ${trait} ${annot_id}"
-  python "${LDSC_DIR}/ldsc.py" \
+  local runner=()
+  if [[ -n "${TRACECB_JOB_RUNNER:-}" ]]; then
+    runner=(python "${TRACECB_JOB_RUNNER}" --task "sldsc_h2_${annot_id}_${trait}" --memory-gib 8 --)
+  fi
+  "${runner[@]}" python "${LDSC_DIR}/ldsc.py" \
     --h2 "${sumstats}" \
     --ref-ld-chr "${BASELINE_LD_PREFIX},${prefix}" \
     --w-ld-chr "${WEIGHTS_LD_PREFIX}" \

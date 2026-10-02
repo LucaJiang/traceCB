@@ -36,7 +36,10 @@ def stage(name,cmd,env,artifacts):
     start=time.time()
     try:
         with open(state['log'],'a') as f:
-            process=subprocess.Popen(cmd,env=env,cwd=REPO,stdout=f,stderr=subprocess.STDOUT)
+            cpu=22 if name=='sldsc_03_validate' else 8 if name.startswith('ora_') else 1
+            memory=128 if cpu==22 else 32
+            wrapped=[sys.executable,str(REPO/'rerun/run_external.py'),'--task',name,'--memory-gib',str(memory),'--cpus',str(cpu),'--',*cmd]
+            process=subprocess.Popen(wrapped,env=env,cwd=REPO,stdout=f,stderr=subprocess.STDOUT)
             state['pid']=process.pid;atomic(p,state);refresh();code=process.wait()
         assert code==0,f'Exit code {code}'
         for a in artifacts:assert a.exists() and a.stat().st_size,f'Missing artifact {a}'
@@ -60,7 +63,7 @@ def ora(cohort):
 def run_sldsc():
     e=environment();e.update(RESULT_DIR=str(BASE),PYTHON_BIN=sys.executable,
         STUDY_DIR=e['TRACECB_STUDY_DIR'],GWAS_ROOT=str(DATA/'EUR_GWAS/pan_ukb'),
-        LDSC_DIR='/home/wjiang49/group/wjiang49/software/ldsc',SKIP_CONDA_ACTIVATE='1',MAX_JOBS='16',OVERWRITE='0')
+        LDSC_DIR='/home/wjiang49/group/wjiang49/software/ldsc',SKIP_CONDA_ACTIVATE='1',MAX_JOBS='128',TRACECB_JOB_RUNNER=str(REPO/'rerun/run_external.py'),OVERWRITE='0')
     ref=BASE/'reference'
     # A separate durable download process may already be preparing these inputs.
     pstate=ROOT/'control/enrichment_reference.json'
@@ -83,7 +86,7 @@ def run_sldsc():
     frame[cols].merge(old[cols],on='AnnotID',suffixes=('_corrected','_legacy'),how='outer').to_csv(
         ROOT/'provenance/annotation_definition_changes.tsv',sep='\t',index=False)
     stage('sldsc_03_validate',[sys.executable,str(SCRIPTS/'03_validate_eur_stack.py'),'--result-dir',str(BASE),
-          '--study-dir',e['STUDY_DIR'],'--expected-definitions',str(locked)],e,[BASE/'metadata/validation_summary.json'])
+          '--study-dir',e['STUDY_DIR'],'--expected-definitions',str(locked),'--workers','22'],e,[BASE/'metadata/validation_summary.json'])
     stage('sldsc_04_ldscores',['bash',str(SCRIPTS/'04_compute_ldscores.sh')],e,[BASE/'metadata/annotation_prefixes.tsv'])
     filtered=ref/'1000G_Phase3_baselineLD_v2.2_exact_hm3/baselineLD.'
     stage('sldsc_05_filter',[sys.executable,str(SCRIPTS/'05_filter_baseline_to_regression_snps.py'),
@@ -101,6 +104,9 @@ def run_sldsc():
 
 
 if __name__=='__main__':
+    import fcntl
+    kind='ora' if len(sys.argv)>1 and sys.argv[1]=='ora' else 'sldsc'
+    lock=(ROOT/'control'/f'{kind}_scheduler.lock').open('a');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     if len(sys.argv)>1 and sys.argv[1]=='ora':
         for c in ['EAS_eQTLGen']:
             while not cohort_ready(c):time.sleep(30)

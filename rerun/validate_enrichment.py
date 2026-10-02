@@ -10,7 +10,7 @@ from scipy.stats import hypergeom, false_discovery_control
 from config import ROOT
 from manuscript import atomic
 
-COHORTS=['EAS_eQTLGen','EAS_GTEx']
+COHORTS=['EAS_eQTLGen']
 
 
 def ora(cohort):
