@@ -11,6 +11,8 @@ from matplotlib.container import BarContainer
 original_save=Figure.savefig
 records=[]
 def save(self,fname,*a,**kw):
+    destination=pathlib.Path(fname).resolve()
+    assert destination.is_relative_to(ROOT/'results'),f'Unsafe figure destination: {destination}'
     changed=[];data_axes=[]
     for i,ax in enumerate(self.axes):
         lo,hi=ax.get_ylim();dlo,dhi=ax.dataLim.intervaly
@@ -34,7 +36,7 @@ def save(self,fname,*a,**kw):
             ax.set_ylim(newlo,newhi);changed.append({'axis':i,'old':[lo,hi],'new':[newlo,newhi],'data':[dlo,dhi]})
         if np.isfinite([dlo,dhi]).all():data_axes.append({'axis':i,'observed_y':[dlo,dhi],'display_y':list(ax.get_ylim())})
     assert data_axes,f'No finite plotted data axes in {fname}'
-    records.append({'file':str(fname),'expanded_limits':changed,'data_axes':data_axes})
+    records.append({'file':str(destination),'expanded_limits':changed,'data_axes':data_axes})
     result=original_save(self,fname,*a,**kw)
     return result
 Figure.savefig=save
@@ -48,7 +50,10 @@ if script.name in {'plot_results.py','plot_tracecb2.py'} and 'chr22' not in scri
         @functools.wraps(fn)
         def wrapped(*args,**kwargs):
             assert pathlib.Path(args[0]).resolve().is_relative_to(ROOT/'results/simulation')
-            fingerprint=source+(REPO/'src/traceCB/ldsc.py').read_text()+json.dumps([args,kwargs],sort_keys=True,default=str)
+            from identity import input_identity
+            freeze=ROOT/'provenance/small_core_freeze.json'
+            if not freeze.exists():freeze=ROOT/'provenance/core_freeze.json'
+            fingerprint=source+freeze.read_text()+input_identity()+json.dumps([args,kwargs],sort_keys=True,default=str)
             key=hashlib.sha256(fingerprint.encode()).hexdigest();cache=cache_dir/(key+'.pkl')
             with (cache_dir/(key+'.lock')).open('a') as lock:
                 fcntl.flock(lock,fcntl.LOCK_EX)

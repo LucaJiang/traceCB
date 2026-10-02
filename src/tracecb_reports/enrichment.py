@@ -22,6 +22,6 @@ def main(result_root,cohort='EAS_eQTLGen',**options):
             if np.isfinite(value):ax.text(j,i,f'{value:.2f}',ha='center',va='center',color='white' if value<np.nanmedian(matrix.to_numpy()) else 'black')
     fig.colorbar(im,ax=ax,label='Heritability enrichment');figures={'sldsc_overall':fig}
     sig=ora.assign(significant=ora.adjusted_p_value<.05).groupby(['library','query_group']).significant.sum().unstack(fill_value=0)
-    fig,ax=plt.subplots(figsize=(10,4));sig.plot.bar(ax=ax);ax.set(ylabel='Term–study tests with FDR < 0.05',title='Local ORA; correction within query and library');ax.tick_params(axis='x',rotation=25);ax.legend(fontsize=8);figures['ora_libraries']=fig
+    fig,ax=plt.subplots(figsize=(10,4));sig.plot.bar(ax=ax);ax.set(ylabel='Term–study tests with FDR < 0.05',title='Local ORA; BH within query/library over nonzero-overlap terms');ax.tick_params(axis='x',rotation=25);ax.legend(fontsize=8);figures['ora_libraries']=fig
     top=ora.sort_values('adjusted_p_value').head(30)
     return finish(root,'enrichment',figures,{'sldsc_custom_results':custom,'ORA_significant_counts':sig.reset_index(),'ORA_top_terms':top},paths)

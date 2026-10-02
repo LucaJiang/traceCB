@@ -209,8 +209,8 @@ def estimate_omega_terms(
         ld2,
         bt_hat / (se_t_hat + MIN_FLOAT),
         nt,
-        ldx,
-        ldx,
+        ld2,
+        ld2,
         np.array([1.0, 1.0, 0.0]),
     )
     aux_omega_p = z2p(aux_omega / (aux_omega_se + MIN_FLOAT))

@@ -657,8 +657,8 @@ def simulation(
                 ld2,
                 bt_hat / (se_t_hat + MIN_FLOAT),
                 nt,
-                ldx,
-                ldx,
+                ld2,
+                ld2,
                 np.array([1.0, 1.0, 0.0]),
             )
             if np.all(

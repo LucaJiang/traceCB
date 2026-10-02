@@ -176,3 +176,41 @@ rendering changes do not modify posterior probabilities or selection cutoffs.
 The original chr22 paper plots retain their configured **gene** error unit
 (across gene means); notebook Monte Carlo intervals explicitly use **replicate**
 means across 100 repeats. These uncertainty summaries answer different questions.
+
+## Same-ancestry tissue LD correction and second small-window freeze
+
+Calibration inspection exposed an additional executed error in the main,
+robustness and masked-omega simulation drivers. Both the auxiliary single-cell
+sample and tissue sample are generated from population 2, but their auxiliary
+LDSC call supplied cross-population LD for the tissue marginal and their joint
+design. For independent SNP effects with covariance $\omega I$, the marginal
+cross-moment is $\operatorname{diag}(R_2\omega I R_2^T)=\omega\sum_k R_{2,jk}^2$.
+Both design arguments must therefore be `ld2`, not
+$\sum_k R_{1,jk}R_{2,jk}$. The real-data, chr22 and traceCB² calls already use
+the correct within-population scores. No scientific threshold or clipping rule
+changes with this fix.
+
+`test_simulation_tissue_ld.py` independently verifies this covariance identity
+and exercises all three actual driver call paths with distinct LD arrays.
+The complete first-stage 606-setting output, matching formula controls and
+validation are retained under `results/comparisons/pre_tissue_ld_fix/` and
+`provenance/simulation/pre_tissue_ld_fix/`. All 606 small-window settings are
+recomputed under a separate tested immutable snapshot. This makes the final
+small-window campaign uniform while leaving the already-correct chr22 and
+real-data freezes explicit. Paired old-SE controls are also recomputed with
+the corrected tissue LD so that they continue to isolate the SE formula.
+
+Before this LD correction, the main estimated-omega null rates ranged from
+0.05754–0.06492 (traceC) and 0.05743–0.06668 (traceCB), whereas the true-omega
+null gate returns the original rates, 0.050555. The traceC excess cannot be
+caused by the tissue-only LD error. Full final calibration, paired deltas and
+gating diagnostics must be reported; numerical correctness of WLS SE does not
+establish calibration of subsequent plug-in, data-selected inference. No
+threshold is tuned to force nominal calibration.
+
+External eSNP reference preprocessing is separately reusable: the EAS_eQTLGen
+cache prefix has identical Python AST to the historical reference, each raw
+source size/mtime matches, and all 14 cache files are copied and SHA-256 checked.
+No historical cohort discoveries, intersections or replication statistics are
+reused. Local ORA retains gseapy's established BH family: nonzero-overlap terms
+within each query/library, excluding zero-overlap terms.

@@ -10,6 +10,7 @@ def main(result_root, **options):
     root=Path(result_root);setup()
     inputs=[require(root/'provenance/core_freeze.json'),require(root/'provenance/se_only_pilot.json'),require(root/'provenance/gmm_benchmark.json')]
     pilot=json.loads(inputs[1].read_text());bench=json.loads(inputs[2].read_text())
+    inputs.extend([require(root/'provenance/small_core_freeze.json'),require(root/'provenance/real_core_freeze.json')])
     ld=np.linspace(1,5,20);n=100.;w=np.linspace(.5,1.5,20);y=1+.02*n*ld+.2*np.sin(np.arange(20))
     x=np.column_stack([np.ones(20),ld])*np.sqrt(w)[:,None];yw=((y-1)*np.sqrt(w))[:,None]
     b=np.sum(w*ld*(y-1))/np.sum(w*ld**2)

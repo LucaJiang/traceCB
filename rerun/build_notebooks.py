@@ -14,7 +14,7 @@ CATEGORIES=[
 ('03_replication_colocalization','replication','复制与共定位',
  '复制按原 p < 10⁻⁵ 阈值、等位基因匹配与方向检查；CIMA 为 lead-cis 参考，应与全 nominal 参考分开解释。各 study 可共享生物样本，因此跨 study 汇总不提供虚假的独立二项区间。共定位保持既定 17 性状及 PP4 > 0.70；BCX 定量性状按原研究逆正态标准化采用 quant、sdY=1，BBJ 疾病采用 cc。相同 GWAS 面板跨祖源应用的 LD/祖源差异保留为限制。'),
 ('04_eas_eqtlgen_enrichment','enrichment','EAS_eQTLGen 富集分析',
- '本页仅含 EAS_eQTLGen。S-LDSC 采用既定 EUR 参考、baseline-LD v2.2、精确 HM3 非 MHC 交集及既有性状面板；新队列注释由本次统计重新构建。ORA 使用 7 个本地 GMT 库，按 query/library 校正。S-LDSC 与 ORA 的多重校正范围不同；更多显著条目并不等同于独立确认的新生物学发现。GTEx/AFR 的 S-LDSC、ORA、GSEA 及通路复制全部排除。')]
+ '本页仅含 EAS_eQTLGen。S-LDSC 采用既定 EUR 参考、baseline-LD v2.2、精确 HM3 非 MHC 交集及既有性状面板；新队列注释由本次统计重新构建。ORA 使用 7 个本地 GMT 库；沿用 gseapy 的既有定义，在每个 query/library 的非零重叠词条中进行 BH 校正，不包含零重叠词条。S-LDSC 与 ORA 的多重校正范围不同；更多显著条目并不等同于独立确认的新生物学发现。GTEx/AFR 的 S-LDSC、ORA、GSEA 及通路复制全部排除。')]
 manifest=[]
 for stem,module,title,description in CATEGORIES:
     nb=nbf.v4.new_notebook()

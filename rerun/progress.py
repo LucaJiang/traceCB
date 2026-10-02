@@ -18,6 +18,18 @@ def refresh():
     for path in (ROOT/'provenance/simulation/jobs').glob('sim_*.json'):
         small[json.loads(path.read_text())['status']]+=1
     small['pending']=606-sum(small.values());current['小窗口模拟']=dict(small)
+    real=collections.Counter()
+    from identity import real_jobs, resumable
+    for job in real_jobs():
+        path=Path(job['output'])/'job_state.json'
+        if not path.exists():real['pending']+=1
+        elif resumable(path,job):real['verified_identity_success']+=1
+        else:
+            state=json.loads(path.read_text())
+            real['obsolete_success' if state['status']=='success' else state['status']]+=1
+    current['真实数据']=dict(real)
+    notebooks=json.loads((ROOT/'notebook_manifest.json').read_text())['notebooks']
+    notebook_count=sum(entry['status']=='success' for entry in notebooks)
     agent=json.loads((ROOT/'control/agent_start.json').read_text())
     session=(ROOT/'control/session_id.txt').read_text().strip()
     text=f'''# 当前状态（进行中）
@@ -35,7 +47,7 @@ def refresh():
     text+=f'''
 资源最新采样：亲和性 {resources['affinity']}/512 CPU，预留 {resources['reserved_cpus']} CPU；主机内存使用 {resources['host_memory_used']/resources['effective_memory_limit']:.1%}；可用磁盘 {resources['disk_free']/1024**4:.2f} TiB。全局准入上限 440 CPU，内层线程 1。
 
-五本 notebook 源码已创建，尚未执行；所有处理和绘图在 Python main() 内。正式输出齐备后执行独立完整性检查、五本 notebook、图形人工检查、中文报告与最终本地提交。目前不满足最终完成条件。
+五本 notebook 源码已创建，已成功执行 {notebook_count}/5；所有处理和绘图在 Python main() 内。正式输出齐备后执行独立完整性检查、五本 notebook、图形人工检查、中文报告与最终本地提交。目前不满足最终完成条件。
 
 调度恢复：早期资源 lease 文件消失竞争已修复；队列清空后补齐任务。真实数据的非正 LDSC 工作方差按基因显式回退并记录原因；未使用任意方差截断掩盖问题。完整日志与冻结版本见 provenance/、control/、logs/。
 '''

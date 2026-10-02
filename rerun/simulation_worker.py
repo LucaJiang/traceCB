@@ -1,7 +1,8 @@
 """Run curated setting commands with immutable cached genotype/LD inputs."""
 import contextlib,importlib.util,json,os,pathlib,resource,sys,time,traceback
 REPO=pathlib.Path(__file__).resolve().parents[1];ROOT=pathlib.Path(os.environ.get('TRACECB_RUN_ROOT','/home/wjiang49/traceCB_core_rerun_20261002'))
-SOURCE=ROOT/'cache/source_stages/production_core_68c1b35/src'
+FREEZE=ROOT/'provenance/small_core_freeze.json'
+SOURCE=pathlib.Path(json.loads(FREEZE.read_text())['source_root']) if FREEZE.exists() else ROOT/'cache/source_stages/production_core_68c1b35/src'
 os.environ['TRACECB_SCIENCE_SOURCE_ROOT']=str(SOURCE)
 for k in ['OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS','NUMEXPR_NUM_THREADS','NUMBA_NUM_THREADS']:os.environ[k]='1'
 os.environ.update(NUMBA_CACHE_DIR=str(ROOT/'cache/simulation/numba_v2'),MPLCONFIGDIR=str(ROOT/'cache/simulation/matplotlib'),TMPDIR=str(ROOT/'tmp'),PYTHONPYCACHEPREFIX=str(ROOT/'cache/simulation/pycache'))

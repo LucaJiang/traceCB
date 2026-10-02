@@ -20,7 +20,7 @@ def option(command,name,default=''):
 
 def main():
     rows={};base_input=input_identity()
-    freezes={kind:read(ROOT/'provenance'/name) for kind,name in [('simulation','core_freeze.json'),('real_data','real_core_freeze.json')]}
+    freezes={kind:read(ROOT/'provenance'/name) for kind,name in [('simulation','core_freeze.json'),('small_simulation','small_core_freeze.json'),('real_data','real_core_freeze.json')]}
     def add(job,statepath,category,source_kind=None):
         task=job.get('task_id',job.get('id'));state=read(statepath,{})
         cmd=job.get('command',job.get('argv',state.get('command',[])))
@@ -36,7 +36,7 @@ def main():
         row=dict(task_id=task,category=category,cohort=job.get('cohort',state.get('cohort','')),study=job.get('study',''),status=status,
                  command=cmd,config_hash=digest(job),producer_identity=combined.get('identity',''),
                  source_commit=freeze.get('commit',''),source_hash=freeze.get('source_hash',state.get('source_sha256','')),
-                 input_manifest_hash=base_input,input_manifest=job.get('inputs',job.get('input',str(ROOT/'provenance/real_input_manifest.json') if source_kind=='real_data' else str(ROOT/'provenance/simulation_input_manifest.json') if source_kind=='simulation' else '')),
+                 input_manifest_hash=base_input,input_manifest=job.get('inputs',job.get('input',str(ROOT/'provenance/real_input_manifest.json') if source_kind=='real_data' else str(ROOT/'provenance/simulation_input_manifest.json') if source_kind in ['simulation','small_simulation'] else '')),
                  seed=seed,replicate=job.get('rep',''),attempt=combined.get('attempt',''),pid=combined.get('pid',''),
                  wall_seconds=combined.get('elapsed_seconds',''),cpu_seconds=combined.get('cpu_seconds',''),
                  peak_rss_kib=combined.get('max_rss_kib',combined.get('max_rss_kb','')),output=outputs,
@@ -57,11 +57,11 @@ def main():
         rows[task]=row
 
     for j in read(ROOT/'provenance/real_jobs.json',[]):add(j,Path(j['output'])/'job_state.json','real_data','real_data')
-    for j in read(ROOT/'provenance/simulation/plan.json',{'jobs':[]})['jobs']:add(j,ROOT/'provenance/simulation/jobs'/f'{j["id"]}.json',j['suite'],'simulation')
+    for j in read(ROOT/'provenance/simulation/plan.json',{'jobs':[]})['jobs']:add(j,ROOT/'provenance/simulation/jobs'/f'{j["id"]}.json',j['suite'],'small_simulation')
     for j in read(ROOT/'provenance/simulation/chr22_plan.json',[]):
         j=dict(j,artifact_path=str(ROOT/'results/simulation/chr22/parts'/j['id']))
         add(j,ROOT/'provenance/simulation/chr22_jobs'/f'{j["id"]}.json','chr22','simulation')
-    for j in read(ROOT/'provenance/simulation/paired_plan.json',[]):add(j,ROOT/'provenance/simulation/jobs'/f'{j["id"]}.json','paired_legacy_formula','simulation')
+    for j in read(ROOT/'provenance/simulation/paired_plan.json',[]):add(j,ROOT/'provenance/simulation/jobs'/f'{j["id"]}.json','paired_legacy_formula','small_simulation')
     for j in read(ROOT/'provenance/downstream_jobs.json',[]):add(j,ROOT/'control/downstream'/f'{j["task_id"]}.json',j['category'])
     for j in read(ROOT/'provenance/simulation/mashr_jobs.json',[]):add(j,ROOT/'control/external'/f'{j["id"]}.json','mashr_fit')
     with (REPO/'src/enrichment/config/annotation_definition_checksums.tsv').open() as f:annotations=[x['AnnotID'] for x in csv.DictReader(f,delimiter='\t')]
@@ -80,7 +80,7 @@ def main():
     csv_write(ROOT/'job_manifest.csv',list(rows.values()))
     coverage=collections.defaultdict(collections.Counter)
     for row in rows.values():coverage[row['category']][row['status']]+=1
-    atomic(ROOT/'provenance/job_manifest_summary.json',dict(updated=time.time(),rows=len(rows),categories={k:dict(v) for k,v in coverage.items()},note='Expected grids include unstarted tasks. Missing process measurements are blank, not inferred. Scientific core snapshots differ only in the real-data runner recovery behavior.'))
+    atomic(ROOT/'provenance/job_manifest_summary.json',dict(updated=time.time(),rows=len(rows),categories={k:dict(v) for k,v in coverage.items()},note='Expected grids include unstarted tasks. Missing process measurements are blank, not inferred. Separate immutable freezes cover chr22, real-data invalid-fit recovery, and corrected small-window within-population tissue LD.'))
     figures=[]
     def figure(artifact,category,module,inputs,identity,status='success'):
         p=Path(artifact)
