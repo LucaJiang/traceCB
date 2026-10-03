@@ -8,6 +8,7 @@ from matplotlib import pyplot as plt
 import seaborn as sns
 from scipy.stats import norm
 from pathlib import Path
+from functools import lru_cache
 from figures.paths import (
     REPO_ROOT,
     STUDY_DIR,
@@ -105,7 +106,7 @@ def _load_summary(study_dir):
         )
     summary_df.loc[:, "COR"] = summary_df.loc[:, "COR_X"]
     # define RUN_GMM == True and RUN_GMM_TISSUE == True as significant
-    summary_sign_df = summary_df.loc[(summary_df.RUN_GMM == True)]
+    summary_sign_df = summary_df.loc[(summary_df.RUN_GMM == True)].copy()
     # summary_sign_df = summary_df.loc[summary_df.COV_PVAL < 0.05]
 
     # fill NA values for summary_sign_df
@@ -129,7 +130,8 @@ def _load_summary(study_dir):
     return summary_sign_df.copy(), summary_df.copy()
 
 
-def load_all_summary(study_path_main=study_path_main):
+@lru_cache(maxsize=3)
+def _cached_all_summary(study_path_main):
     """
     Load all summary data from GMM results in the main study directory.
 
@@ -285,10 +287,39 @@ def get_gtex_lookup_table():
     # variant_id: chr{chromosome}_{position}_{ref}_{alt}_b38
     lookup_df = lookup_df.drop_duplicates(subset=["rs_id_dbSNP151_GRCh38p7"])
     variant_parts = lookup_df["variant_id"].str.split("_", expand=True)
-    lookup_df.loc[:, "POS"] = variant_parts[1].astype("int32")  # 位置转为整数
+    lookup_df.loc[:, "POS"] = variant_parts[1].astype("int32")  # Convert positions to integers
     lookup_df.rename(columns={"rs_id_dbSNP151_GRCh38p7": "RSID"}, inplace=True)
     lookup_df = lookup_df[["POS", "RSID"]]
     return lookup_df
+
+
+
+def display_outputs(paths, *, width=1100):
+    """Display each freshly generated figure once at a bounded notebook size."""
+    import io
+    import pypdfium2 as pdfium
+    from PIL import Image as PILImage
+    from IPython.display import Image, display
+    plt.close("all")
+    for path in paths:
+        path = Path(path)
+        if path.suffix.lower() == ".pdf":
+            with pdfium.PdfDocument(path) as doc:
+                if len(doc) != 1:
+                    raise ValueError(f"Expected one scientific figure per output: {path}")
+                im = doc[0].render(scale=1.7).to_pil().convert("RGB")
+        else:
+            im = PILImage.open(path).convert("RGB")
+        im.thumbnail((width, 1800))
+        stream = io.BytesIO()
+        im.save(stream, format="PNG", optimize=True)
+        display(Image(data=stream.getvalue()), metadata={"tracecb_artifact": str(path.resolve())})
+
+
+def load_all_summary(study_path_main=study_path_main):
+    """Return independent views of cached corrected summaries for this cohort."""
+    significant, all_data = _cached_all_summary(str(study_path_main))
+    return significant.copy(), all_data.copy()
 
 
 if __name__ == "__main__":

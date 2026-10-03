@@ -80,7 +80,43 @@ def format_study(path: Path, output_dir: Path, sample_size: int) -> None:
         result.to_csv(output_dir / f"chr{chromosome}.csv", index=False)
 
 
-def main() -> None:
+def main(*, summary_path=None, data_source="eQTL Catalogue", output_dir=None):
+    """Format source data, or summarize its retained manuscript input inventory."""
+    if summary_path is not None:
+        import json
+        frame = pd.read_csv(summary_path)
+        if not {"num_genes", "num_snps", "avg_snps_per_gene"}.issubset(frame.columns):
+            raise ValueError("Input inventory lacks gene/SNP counts")
+        if data_source == "eQTL Catalogue":
+            metadata = json.loads((Path(__file__).parents[1] / "figures/metadata.json").read_text())
+            frame = frame.loc[frame.celltype.isin(STUDY_SAMPLE_SIZES)].copy()
+            frame["Study"] = frame.celltype.map(metadata["id2name"])
+            frame["Cell type"] = frame.celltype.map(metadata["id2celltype"])
+            frame["Sample size"] = frame.celltype.map(STUDY_SAMPLE_SIZES)
+            frame["Quantification"] = frame.celltype.map(lambda x: "bulk RNA-seq" if x in {"QTD000021", "QTD000031"} else "microarray")
+            frame.rename(columns={"celltype": "Study ID"}, inplace=True)
+        elif data_source == "BBJ":
+            sizes = {"B_cells": 104, "CD4+T_cells": 103, "CD8+T_cells": 103, "Monocytes": 105, "NK_cells": 104}
+            frame["Sample size"] = frame.celltype.map(sizes)
+            frame.rename(columns={"celltype": "Cell type"}, inplace=True)
+        elif data_source in {"GTEx", "eQTLGen", "AFR"}:
+            if data_source == "AFR":
+                if frame[["num_genes", "num_snps", "avg_snps_per_gene"]].drop_duplicates().shape[0] != 1:
+                    raise ValueError("AFR input counts differ across cell types")
+                frame = frame.iloc[:1].drop(columns="celltype").copy()
+            frame["Sample size"] = {"GTEx": 670, "eQTLGen": 31684, "AFR": 80}[data_source]
+        else:
+            raise ValueError(f"Unknown manuscript data source: {data_source}")
+        frame.rename(columns={"num_genes": "Genes", "num_snps": "SNPs", "avg_snps_per_gene": "Mean SNPs per gene"}, inplace=True)
+        frame.insert(0, "Data source", data_source)
+        if data_source in {"BBJ", "eQTL Catalogue"}:
+            average = frame.select_dtypes("number").mean().to_dict()
+            average["Data source"] = "Average"
+            frame = pd.concat([frame, pd.DataFrame([average])], ignore_index=True).fillna("—")
+        frame = frame.round(2)
+        destination = Path(output_dir); destination.mkdir(parents=True, exist_ok=True)
+        frame.to_csv(destination / (data_source.replace(" ", "_") + "_input_inventory.csv"), index=False)
+        return frame
     args = parse_args()
     for study in args.studies:
         source = args.input_dir / f"{study}.all.tsv.gz"

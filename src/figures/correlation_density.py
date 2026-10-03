@@ -105,24 +105,58 @@ def plot_cor_density_all_studies(summary_df_all, summary_sign_df_all):
     print(f"Saved: {save_path}/single_study/f3cor_density_all_studies.pdf")
 
 
+
+def main(cohort=None, *, draw=True):
+    """Summarize heritability/covariance support and plot original correlations."""
+    from figures.paths import check_cohort, POPULATION, TISSUE_SOURCE
+    from figures import case_study, combine_correlation_density
+    import tempfile
+    global save_path
+    cohort = cohort or f"{POPULATION}_{TISSUE_SOURCE}"
+    check_cohort(cohort)
+    significant, data = load_all_summary()
+    h2 = ((data.H1SQ / data.H1SQSE > norm.isf(.05)) &
+          (data.H2SQ / data.H2SQSE > norm.isf(.05)) &
+          (data.H1SQ > 1e-12) & (data.H2SQ > 1e-12))
+    heritable = data.loc[h2].copy()
+    rows = []
+    for study in meta_data["QTDids"]:
+        supported = significant.loc[significant.QTDid == study]
+        rows.append({"Study": meta_data["id2name"][study],
+                     "Total genes": int((data.QTDid == study).sum()),
+                     "Heritability significant": int((heritable.QTDid == study).sum()),
+                     "Co-heritability significant": len(supported),
+                     "Median correlation": supported.COR_X_ORI.median(),
+                     "Median absolute correlation": supported.COR_X_ORI.abs().median()})
+    table = pd.DataFrame(rows).set_index("Study")
+    if cohort == "AFR_eQTLGen":
+        table = table.iloc[:, :3]
+    table.loc["Average"] = table.mean()
+    destination = Path(save_path)
+    table.to_csv(destination / "heritability_summary.csv")
+    outputs = []
+    if draw:
+        if cohort != "EAS_eQTLGen":
+            raise ValueError("The manuscript correlation-density figure uses EAS_eQTLGen")
+        original_path, case_path = save_path, case_study.save_path
+        with tempfile.TemporaryDirectory(prefix="density_", dir=destination.parent) as work:
+            try:
+                save_path = case_study.save_path = work
+                (Path(work) / "single_study").mkdir()
+                plot_cor_density_all_studies(data, significant)
+                for study in target_qtdids:
+                    case_study.plot_cor_density(heritable.loc[heritable.QTDid == study].copy(),
+                                                significant.loc[significant.QTDid == study].copy(), study)
+                combine_correlation_density.input_path = str(Path(work) / "single_study")
+                combine_correlation_density.output_path = str(destination)
+                combine_correlation_density.combine_cor_density_figures()
+                outputs = [destination / "f3cor_density_combined.pdf"]
+            finally:
+                save_path, case_study.save_path = original_path, case_path
+                plt.close("all")
+    if cohort == "AFR_eQTLGen":
+        table = table.iloc[:, :3]
+    return {"figures": outputs, "table": table.round(2)}
+
 if __name__ == "__main__":
-    # Create output directory if it doesn't exist
-    if not os.path.exists(f"{save_path}/single_study/"):
-        os.makedirs(f"{save_path}/single_study/")
-
-    # Load all summary data
-    print("Loading summary data...")
-    summary_sign_df_all, summary_df_all = load_all_summary()
-
-    # Filter to only include target studies
-    summary_df_all = summary_df_all[summary_df_all.QTDid.isin(target_qtdids)]
-    summary_sign_df_all = summary_sign_df_all[
-        summary_sign_df_all.QTDid.isin(target_qtdids)
-    ]
-
-    print(f"Total studies included: {summary_df_all.QTDid.nunique()}")
-    print(f"Total genes (heritability): {len(summary_df_all)}")
-    print(f"Total genes (correlation significant): {len(summary_sign_df_all)}")
-
-    # Plot correlation density for all studies combined
-    plot_cor_density_all_studies(summary_df_all, summary_sign_df_all)
+    main()

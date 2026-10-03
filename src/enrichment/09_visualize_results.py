@@ -247,24 +247,22 @@ weights and EUR allele frequencies were used.
     (out_dir / "README.md").write_text(body)
 
 
-def main() -> None:
-    args = parse_args()
-    summary_dir = args.result_dir / "results" / "summary"
-    out_dir = args.result_dir / "visualization"
+def main(*, result_dir=None, output_dir=None, cohort="EAS_eQTLGen"):
+    """Regenerate the manuscript's five-trait, 30-annotation S-LDSC heatmap."""
+    if cohort != "EAS_eQTLGen":
+        raise ValueError("S-LDSC is restricted to EAS_eQTLGen")
+    if result_dir is None:
+        result_dir = parse_args().result_dir
+    result_dir = Path(result_dir)
+    out_dir = Path(output_dir) if output_dir else result_dir / "visualization"
     out_dir.mkdir(parents=True, exist_ok=True)
-    frame = pd.read_csv(summary_dir / "master_sldsc_gsea_results.csv")
+    frame = pd.read_csv(result_dir / "results/summary/master_sldsc_gsea_results.csv")
+    frame = frame.loc[frame.Model.eq("incremental") & frame.TraitLabel.ne("Drug allergy")].copy()
+    if len(frame) != 150 or frame.Trait.nunique() != 5 or frame.Study.nunique() != 10:
+        raise ValueError("Expected exactly 150 manuscript S-LDSC results")
+    frame.to_csv(out_dir / "sldsc_paper_results.csv", index=False)
     plot_incremental_enrichment(frame, out_dir)
-    for stale in (
-        "incremental_tau_z_heatmap.pdf",
-        "incremental_tau_z_heatmap.png",
-        "overall_enrichment_95CI.pdf",
-        "overall_enrichment_95CI.png",
-    ):
-        path = out_dir / stale
-        if path.exists():
-            path.unlink()
-    write_readme(out_dir)
-    print(f"[done] wrote visualizations under {out_dir}", flush=True)
+    return [out_dir / "incremental_enrichment_heatmap.pdf"]
 
 
 if __name__ == "__main__":

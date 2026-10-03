@@ -34,7 +34,7 @@ COLOR_MAP = {
 }
 
 
-def parse_args():
+def parse_args(argv=None, **parameters):
     parser = argparse.ArgumentParser(description="Plot mashr true FSR curves.")
     parser.add_argument("--base_path", default="bench/result_mashr")
     parser.add_argument("--runname", default="nt_n2_propt_mashr")
@@ -53,7 +53,11 @@ def parse_args():
         default=[i / 100 for i in range(1, 16)],
     )
     parser.add_argument("--save_suffix", default="_mashr_true_fsr_curve")
-    return parser.parse_args()
+    parser.set_defaults(**parameters)
+    for action in parser._actions:
+        if action.dest in parameters:
+            action.required = False
+    return parser.parse_args([] if parameters else argv)
 
 
 def parse_setting(folder):
@@ -240,19 +244,21 @@ def plot_curve(result_df, save_name):
     print(f"Plot saved to {save_name}.pdf")
 
 
-def main():
-    args = parse_args()
+def main(argv=None, **parameters):
+    args = parse_args(argv, **parameters)
     result_path = os.path.join(args.base_path, args.runname)
     setting_dir, params = collect_setting(result_path, args.n2, args.nt, args.propt)
     result_df = compute_curve(setting_dir, params, args.thresholds)
     img_dir = args.img_dir or os.path.join(args.base_path, "img")
     os.makedirs(img_dir, exist_ok=True)
     tag = f"n2_{args.n2}_nt_{args.nt}_propt_{args.propt:g}"
-    result_csv = os.path.join(result_path, f"result_df{args.save_suffix}_{tag}.csv")
+    result_csv = os.path.join(img_dir, f"result_df{args.save_suffix}_{tag}.csv")
     result_df.to_csv(result_csv, index=False)
     save_name = os.path.join(img_dir, f"{args.runname}{args.save_suffix}_{tag}")
     plot_curve(result_df, save_name)
     print(f"Result table saved to {result_csv}")
+
+    return [f"{save_name}.pdf"]
 
 
 if __name__ == "__main__":

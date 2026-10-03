@@ -79,7 +79,7 @@ def set_alpha_yticks(ax, ymin, ymax):
     )
 
 
-def parse_args():
+def parse_args(argv=None, **parameters):
     parser = argparse.ArgumentParser(
         description="Visualize masked-omega traceC/traceCB simulation results."
     )
@@ -112,7 +112,11 @@ def parse_args():
         default="both",
         help="Which metric to plot.",
     )
-    return parser.parse_args()
+    parser.set_defaults(**parameters)
+    for action in parser._actions:
+        if action.dest in parameters:
+            action.required = False
+    return parser.parse_args([] if parameters else argv)
 
 
 def plot_metric(
@@ -163,6 +167,7 @@ def plot_metric(
         hue_order=method_order,
         estimator="mean",
         errorbar=("ci", 95),
+        seed=20261003,
         dodge=0.45,
         linestyles="--",
         linewidth=1.6,
@@ -202,7 +207,7 @@ def plot_metric(
         ax.grid(True, alpha=0.8)
         ax.set_ylabel(y_name)
         if metric == "alpha":
-            set_alpha_yticks(ax, ymin, ymax)
+            set_alpha_yticks(ax, *ax.get_ylim())
             ax.axhline(0.05, color="#e63946", linestyle="--", linewidth=1.6)
 
     g.set_titles(template="{row_name} | {col_name}")
@@ -219,8 +224,8 @@ def plot_metric(
     print(f"{y_name} plot saved to {save_name}.pdf")
 
 
-def main():
-    args = parse_args()
+def main(argv=None, **parameters):
+    args = parse_args(argv, **parameters)
     result_dfs = []
     for runname in args.runname:
         result_path = os.path.join(args.base_path, runname)
@@ -262,6 +267,8 @@ def main():
             ymax=args.alpha_ymax,
             save_name=os.path.join(img_dir, f"{save_prefix}_alpha"),
         )
+
+    return [os.path.join(img_dir, f"{save_prefix}_{metric}.pdf") for metric in ["alpha", "power"] if args.metric in (metric, "both")]
 
 
 if __name__ == "__main__":

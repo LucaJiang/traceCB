@@ -114,6 +114,24 @@ python -m figures.case_study
 default headless Matplotlib backend in the current shell. Run it once per
 terminal session before invoking Python figure scripts.
 
+## Manuscript notebooks
+
+The [simulation notebook](notebooks/01_simulations.ipynb) and
+[chromosome 22 notebook](notebooks/02_chromosome22_simulations.ipynb) reproduce
+manuscript simulation panels from corrected results. Real-data presentations are
+separate for [EAS/eQTLGen](notebooks/03_EAS_eQTLGen.ipynb),
+[EAS/GTEx](notebooks/04_EAS_GTEx.ipynb), and [AFR/eQTLGen](notebooks/05_AFR_eQTLGen.ipynb).
+[Colocalization](notebooks/06_EAS_eQTLGen_colocalization.ipynb) and
+[enrichment/replication](notebooks/07_EAS_eQTLGen_enrichment_replication.ipynb)
+use EAS/eQTLGen. [Reference data](notebooks/08_reference_data.ipynb) documents
+input inventories and source metadata, including any unavailable source inputs.
+
+Run each notebook with a fresh Python 3.12 kernel. Its first cells set explicit
+repository, raw-data, corrected-result and external output roots. Each experiment
+calls its original Python module’s `main()`; raw fitting results and reference
+resources must be available at the configured paths. Full-resolution figures and
+supporting tables are written outside Git.
+
 ## Citation
 
 If you use traceCB, please cite the paper:

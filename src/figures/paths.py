@@ -110,3 +110,48 @@ def require_files(paths, variable):
 def require_file(path, variable):
     require_files([path], variable)
     return path
+
+
+def configure(cohort, *, data_root, result_root, output_dir):
+    """Set every cohort-dependent path before importing experiment modules.
+
+    Use a fresh notebook kernel for each cohort. Corrected inputs and presentation
+    outputs have separate roots so generating figures never replaces fit results.
+    """
+    if cohort not in {"EAS_eQTLGen", "EAS_GTEx", "AFR_eQTLGen"}:
+        raise ValueError(f"Unsupported manuscript cohort: {cohort}")
+    import importlib
+    import sys
+    if "figures.utils" in sys.modules:
+        raise RuntimeError("Configure paths before importing experiments; restart the kernel.")
+    data_root, result_root, output_dir = map(Path, (data_root, result_root, output_dir))
+    population, tissue = cohort.split("_", 1)
+    values = {
+        "TARGET_POPULATION": population, "TISSUE_SOURCE": tissue,
+        "TRACECB_DATA_ROOT": data_root, "TRACECB_OUTPUT_ROOT": output_dir,
+        "TRACECB_STUDY_ROOT": result_root / "results/real_data",
+        "TRACECB_STUDY_DIR": result_root / "results/real_data" / cohort,
+        "TRACECB_FIGURE_DIR": output_dir,
+        "TRACECB_ONEK1K_FILE": data_root / "traceCB/onek1k_supp/onek1k_esnp.csv",
+        "TRACECB_CELL_PROPORTIONS": data_root / "traceCB/cell_type_proportion/ind_celltype_proportion.csv",
+        "TRACECB_AFR_STUDY_DIR": result_root / "results/real_data/AFR_eQTLGen",
+        "TRACECB_AFR_FIGURE_DIR": output_dir,
+        "TRACECB_COLOC_INPUT_DIR": data_root / "traceCB/coloc",
+        "TRACECB_COLOC_DIR": result_root / "results/real_data" / cohort / "coloc",
+        "TRACECB_COLOC_REPLICATION": result_root / "results/downstream/replication.csv",
+        "TRACECB_COLOC_FIGURE_DIR": output_dir / "coloc",
+        "TRACECB_ESNP_REPLICATION_DIR": result_root / "results/figures" / cohort / "esnp_replication",
+        "TRACECB_TIMING_FILE": result_root / "results/figures" / cohort / "summary_timing.csv",
+    }
+    for key, value in values.items():
+        os.environ[key] = str(value)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    importlib.reload(sys.modules[__name__])
+    return output_dir
+
+
+def check_cohort(cohort):
+    """Reject a call whose cohort differs from the configured notebook inputs."""
+    actual = f"{POPULATION}_{TISSUE_SOURCE}"
+    if cohort != actual or STUDY_DIR.name != cohort:
+        raise ValueError(f"Requested {cohort}, configured {actual} at {STUDY_DIR}")

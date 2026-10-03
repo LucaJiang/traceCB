@@ -577,6 +577,7 @@ def plot_power_analysis(
         estimator="mean",
         # errorbar="se",
         errorbar=("ci", 95),
+        seed=20261003,
         dodge=0.4,
         linestyles="--",
         linewidth=1.6,
@@ -688,6 +689,7 @@ def plot_alpha_analysis(
         estimator="mean",
         # errorbar="se",
         errorbar=("ci", 95),
+        seed=20261003,
         dodge=0.4,
         markers=[get_marker(method) for method in plot_order],
         linestyles="--",
@@ -699,7 +701,7 @@ def plot_alpha_analysis(
         yticks = [
             tick
             for tick in [0, 0.05, 0.10, 0.20, 0.30, 0.40]
-            if ymin <= tick <= ymax
+            if ax.get_ylim()[0] <= tick <= ax.get_ylim()[1]
         ]
         ax.set_yticks(yticks)
         ax.set_yticklabels(
@@ -848,10 +850,17 @@ def add_parser(parser):
     return parser
 
 
-if __name__ == "__main__":
+def main(argv=None, *, result_table=None, include_re2=False, **parameters):
+    """Aggregate and plot one named manuscript simulation experiment."""
+    global methods_power
+    methods_power = methods_alpha if include_re2 else ["sumstat", "cross", "tissue"]
     parser = argparse.ArgumentParser()
     parser = add_parser(parser)
-    args = parser.parse_args()
+    parser.set_defaults(**parameters)
+    for action in parser._actions:
+        if action.dest in parameters:
+            action.required = False
+    args = parser.parse_args([] if parameters else argv)
     base_path = args.base_path
     metric = args.metric
     target = args.target
@@ -864,7 +873,7 @@ if __name__ == "__main__":
         raise FileNotFoundError(
             f"Simulation result directory does not exist: {result_path}"
         )
-    result_df = get_result_table(result_path, metric, target)
+    result_df = pd.read_csv(result_table) if result_table else get_result_table(result_path, metric, target)
     omega_filter = args.omega.lower()
     if omega_filter != "all":
         if "omega" not in result_df.columns:
@@ -883,8 +892,11 @@ if __name__ == "__main__":
             save_suffix = "_estomega"
         else:
             save_suffix = ""
-    result_table_name = f"result_df{save_suffix}.csv"
-    result_df.to_csv(os.path.join(result_path, result_table_name), index=False)
+    data_suffix = "_trueomega" if omega_filter == "true" else "_estomega" if omega_filter == "false" else save_suffix
+    result_table_name = f"result_df{data_suffix}.csv"
+    img_dir = args.img_dir or os.path.join(base_path, "img")
+    os.makedirs(img_dir, exist_ok=True)
+    result_df.to_csv(os.path.join(img_dir, f"{runname}_{result_table_name}"), index=False)
 
     if metric == "power":
         plot_func = plot_power_analysis
@@ -907,3 +919,10 @@ if __name__ == "__main__":
         ymax=ymax,
         save_name=os.path.join(img_dir, f"{runname}{save_suffix}"),
     )
+
+    plt.close("all")
+    return [os.path.join(img_dir, f"{runname}{save_suffix}.pdf")]
+
+
+if __name__ == "__main__":
+    main()

@@ -30,9 +30,10 @@ def plot_venn3(Abc, aBc, abC, ABc, AbC, aBC, ABC, ax, labels):
             (pos[0] - 0.2, pos[1])
         )  # x-coordinate move left by 0.05
 
+    return v
 
 def plot_venn2(Ab, aB, AB, ax, labels):
-    venn2(
+    return venn2(
         subsets=(Ab, aB, AB),
         set_labels=tuple(labels),
         ax=ax,
@@ -52,8 +53,10 @@ def get_venn3_count_plot(ct_df, ct_qid, harmonized=True):
         unique_genes = all_genes - common_genes
     else:
         unique_genes = set()
-    fig, ax = plt.subplots(1, 3, figsize=(10, 3))
-    for i, m in enumerate(["S", "C", "T"]):
+    fig, ax = plt.subplots(1, 2, figsize=(7, 3))
+    original_sets = [set(ct_df.loc[ct_df.is_SeGene & ct_df.QTDid.eq(qid), "GENE"]) for qid in ct_qid]
+    original_overlap = len(set.intersection(*original_sets))
+    for i, m in enumerate(["C", "T"]):
         # count eGenes for each method
         A_m_eGenes = ct_df.loc[
             (ct_df[f"is_{m}eGene"]) & (ct_df.QTDid == ct_qid[0]), "GENE"
@@ -85,7 +88,7 @@ def get_venn3_count_plot(ct_df, ct_qid, harmonized=True):
         )
         ABC = len(set(A_m_eGenes) & set(B_m_eGenes) & set(C_m_eGenes))
         # plot the venn diagram
-        plot_venn3(
+        diagram = plot_venn3(
             Abc,
             aBc,
             abC,
@@ -96,7 +99,10 @@ def get_venn3_count_plot(ct_df, ct_qid, harmonized=True):
             ax[i],
             labels=[meta_data["id2name"][qid] for qid in ct_qid],
         )
-        ax[i].set_title(f"{meta_data['method_name'][i]}")
+        overlap_label = diagram.get_label_by_id("1" * len(ct_qid))
+        if overlap_label is not None:
+            overlap_label.set_text(overlap_label.get_text() + f"\n({original_overlap})")
+        ax[i].set_title(f"{meta_data['method_name'][i+1]}")
     plt.suptitle(
         f"eGene Replicate between {cell_label_name[meta_data['id2celltype'][ct_qid[0]]]}",
         fontsize=15,
@@ -124,8 +130,10 @@ def get_venn2_count_plot(ct_df, ct_qid, harmonized=True):
         unique_genes = all_genes - common_genes
     else:
         unique_genes = set()
-    fig, ax = plt.subplots(1, 3, figsize=(10, 3))
-    for i, m in enumerate(["S", "C", "T"]):
+    fig, ax = plt.subplots(1, 2, figsize=(7, 3))
+    original_sets = [set(ct_df.loc[ct_df.is_SeGene & ct_df.QTDid.eq(qid), "GENE"]) for qid in ct_qid]
+    original_overlap = len(set.intersection(*original_sets))
+    for i, m in enumerate(["C", "T"]):
         # count eGenes for each method
         A_m_eGenes = ct_df.loc[
             (ct_df[f"is_{m}eGene"]) & (ct_df.QTDid == ct_qid[0]), "GENE"
@@ -138,14 +146,17 @@ def get_venn2_count_plot(ct_df, ct_qid, harmonized=True):
         aB = len(set(B_m_eGenes) - set(A_m_eGenes) - set(unique_genes))
         AB = len(set(A_m_eGenes) & set(B_m_eGenes))
         # plot the venn diagram
-        plot_venn2(
+        diagram = plot_venn2(
             Ab,
             aB,
             AB,
             ax[i],
             labels=[meta_data["id2name"][qid] for qid in ct_qid],
         )
-        ax[i].set_title(f"{meta_data['method_name'][i]}", pad=-20)
+        overlap_label = diagram.get_label_by_id("1" * len(ct_qid))
+        if overlap_label is not None:
+            overlap_label.set_text(overlap_label.get_text() + f"\n({original_overlap})")
+        ax[i].set_title(f"{meta_data['method_name'][i+1]}", pad=-20)
     plt.suptitle(
         f"eGene Replicate between {cell_label_name[meta_data['id2celltype'][ct_qid[0]]]}",
         fontsize=15,
@@ -188,5 +199,16 @@ def f3egene_replicate():
     return
 
 
-if __name__ == "__main__":
+
+def main(cohort="EAS_eQTLGen"):
+    """Compare eGene sets across auxiliary studies within each matched cell type."""
+    from figures.paths import check_cohort
+    check_cohort(cohort)
+    if cohort != "EAS_eQTLGen":
+        raise ValueError("The manuscript cross-study overlap panels use EAS_eQTLGen")
     f3egene_replicate()
+    plt.close("all")
+    return sorted(Path(save_path).glob("f3egene_replicate_*.pdf"))
+
+if __name__ == "__main__":
+    main()

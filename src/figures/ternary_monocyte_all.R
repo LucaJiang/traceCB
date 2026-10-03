@@ -96,7 +96,7 @@ all_results$qtdname <- as.factor(unlist(all_results$qtdname))
 all_results$celltype <- meta_data$id2celltype[all_results$qtdid]
 all_results$celltype <- as.factor(unlist(all_results$celltype))
 
-# 添加标签名称映射
+# Add label mappings
 label_name_shorten <- list(
   "Monocytes" = "Monocytes",
   "CD4+T_cells" = "CD4^'+'~T~cells",
@@ -105,7 +105,7 @@ label_name_shorten <- list(
   "NK_cells" = "NK~cells"
 )
 
-# 创建缩短的标签列
+# Create shortened labels
 all_results$celltype_short <- factor(
   sapply(all_results$celltype, function(x) label_name_shorten[[as.character(x)]]),
   levels = unname(unlist(label_name_shorten))
@@ -204,7 +204,7 @@ plots_row <- plot_grid(
   vjust = 0
 )
 
-# 创建研究图例
+# Create the study legend
 standalone_legend <-
   ggplot(all_results, aes(x = 1, y = 1, color = celltype)) +
   geom_point() +
@@ -233,7 +233,7 @@ standalone_legend <-
 study_legend <- figure_get_legend(standalone_legend)
 
 
-# 主标题设置
+# Set the main title
 title <- ggdraw() +
   draw_label(
     paste0(
@@ -248,15 +248,15 @@ title <- ggdraw() +
 
 final_plot <- plot_grid(
   title,
-  # 顶部标题
+  # Top title
   study_legend,
-  # 合并的图例
+  # Combined legend
   plots_row,
-  # 三个图表
+  # Three plots
   ncol = 1,
-  # 垂直排列
+  # Stack vertically
   greedy = TRUE,
-  rel_heights = c(0.04, 0.06, 0.40) # 调整高度比例
+  rel_heights = c(0.04, 0.06, 0.40) # Set relative heights
 )
 print(final_plot)
 ggsave(

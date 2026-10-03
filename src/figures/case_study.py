@@ -9,7 +9,7 @@ from upsetplot import UpSet, plot
 from figures.neff_labels import label_neff_scatter
 import warnings
 
-warnings.filterwarnings("ignore")
+warnings.filterwarnings("ignore", category=FutureWarning, module="upsetplot")
 
 # target_qtdids = ["QTD000081"]
 target_qtdids = [
@@ -93,18 +93,18 @@ def plot_neff_scatter(summary_df, target_qtdid, text_annot=True):
         #         ax=ax[i],
         #         ha="center",
         #         va="center",
-        #         force_text=(4.0, 4.0),  # 增加文本之间的排斥力
-        #         force_points=(4, 4),  # 增加文本与点之间的排斥力
-        #         expand_text=(4, 4),  # 增加文本周围的扩展区域
-        #         expand_points=(1.5, 1.5),  # 增加点周围的扩展区域
-        #         lim=10000,  # 增加迭代次数
-        #         precision=0.0001,  # 提高精度
+        #         force_text=(4.0, 4.0),  # Increase repulsion between labels
+        #         force_points=(4, 4),  # Increase repulsion between labels and points
+        #         expand_text=(4, 4),  # Expand the area around labels
+        #         expand_points=(1.5, 1.5),  # Expand the area around points
+        #         lim=10000,  # Increase the iteration limit
+        #         precision=0.0001,  # Increase precision
         #         # arrowprops=dict(
         #         #     arrowstyle="->",
         #         #     color="grey",
         #         #     lw=0.5,
-        #         #     shrinkA=4,  # 增加箭头与文本的距离
-        #         #     shrinkB=2,  # 增加箭头与点的距离
+        #         #     shrinkA=4,  # Increase arrow-to-label spacing
+        #         #     shrinkB=2,  # Increase arrow-to-point spacing
         #         # ),
         #     )
         ## add baseline
@@ -124,10 +124,10 @@ def plot_neff_scatter(summary_df, target_qtdid, text_annot=True):
 
         ## set x and y ticks
         ax[i].ticklabel_format(
-            style="sci",  # 使用科学记数法
-            axis="both",  # 应用于x和y轴
-            scilimits=(3, 3),  # 当数字达到10^3时触发
-            useMathText=True,  # 使用数学文本格式（例如 10³ 而不是 1e3）
+            style="sci",  # Use scientific notation
+            axis="both",  # Apply to both axes
+            scilimits=(3, 3),  # Apply at 10³
+            useMathText=True,  # Use mathematical formatting, for example 10³ instead of 1e3
         )
 
         if i != 2:
@@ -150,16 +150,16 @@ def plot_neff_scatter(summary_df, target_qtdid, text_annot=True):
             else "all_three"
         )
         labeled_genes = label_neff_scatter(
-            ax,                                   # 原来的三个子图 axes
-            summary_df,                           # 原来的完整散点数据
-            gene_name=annot_class.get_gene_name,   # 保留原来的基因名映射
-            max_genes=5,                          # 最多标注 5 个基因
-            label_fontsize=9.0,                    # 先试 9，再试 10、11
-            gap_pt=1.5,                            # 标签周围的避让余量
+            ax,                                   # The three existing subplot axes
+            summary_df,                           # The complete scatter data
+            gene_name=annot_class.get_gene_name,   # Preserve the existing gene-name mapping
+            max_genes=5,                          # Label at most five genes
+            label_fontsize=9.0,                    # Start with 9; increase to 10 or 11 if needed
+            gap_pt=1.5,                            # Clearance around labels
             ranking_mode=ranking_mode,
         )
 
-        # 保存所选基因及三个比值，方便你检查。
+        # Save selected genes and all three ratios for inspection.
         label_dir = os.path.join(save_path, "single_study")
         os.makedirs(label_dir, exist_ok=True)
 
@@ -256,14 +256,14 @@ def plot_cor_box(summary_sign_df, target_qtdid, target_population=None):
 
     # plot
     fig, ax = plt.subplots(1, 1, figsize=(8, 4))
-    ## 2. 比例箱线图：展示GMM和GMM+相对于Original的有效样本量比率
+    ## 2. Boxplots of traceC and traceCB effective sample size relative to Original
     c2o_ration_name = f"{meta_data['method_name'][1]}/{meta_data['method_name'][0]}"
     t2o_ration_name = f"{meta_data['method_name'][2]}/{meta_data['method_name'][0]}"
     this_palette = {
         c2o_ration_name: meta_data["Colors"][meta_data["method_name"][1]],
         t2o_ration_name: meta_data["Colors"][meta_data["method_name"][2]],
     }
-    # 转换比率数据为长格式用于绘图
+    # Reshape ratios to long format for plotting
     ratio_melted = pd.melt(
         summary_sign_df,
         id_vars=["COR_GROUP"],
@@ -274,36 +274,36 @@ def plot_cor_box(summary_sign_df, target_qtdid, target_population=None):
     ## set negtive value to nan
     ratio_melted.loc[ratio_melted["Value"] < 0, "Value"] = np.nan
 
-    # 绘制箱线图，不显示异常值点
+    # Draw boxplots without outlier markers
     sns.boxplot(
         x="COR_GROUP",
         y="Value",
         hue="Ratio",
         data=ratio_melted,
         order=summary_sign_df["COR_GROUP"].cat.categories,
-        fliersize=0,  # 不显示异常值
+        fliersize=0,  # Hide outlier markers
         ax=ax,
         palette=this_palette,
     )
-    # x轴标签旋转15度
+    # Rotate x-axis labels by 15 degrees
     ax.tick_params(axis="x", rotation=15)
 
-    # 设置y轴范围和标签
-    # ax.set_ylim([-0.5, 5.5])  # 根据实际数据调整上限
-    # ax.set_ylim([-0.5, 60.5])  # 根据实际数据调整上限
-    ax.set_ylim([-0.2, 5.5])  # 根据实际数据调整上限
+    # Set y-axis limits and labels
+    # ax.set_ylim([-0.5, 5.5])  # Adjust the upper limit to the data
+    # ax.set_ylim([-0.5, 60.5])  # Adjust the upper limit to the data
+    ax.set_ylim([-0.2, 5.5])  # Adjust the upper limit to the data
     ax.set_ylabel("Effective Sample Size Fold Change Ratio")
     ax.set_xlabel("Correlation Group")
     ax.legend(title="Ratio", loc="upper left")
 
-    # 设置整体标题
+    # Set the overall title
     # plt.suptitle(
     #     f"Effective Sample Size Fold Change Ratio\nin {label_name_shorten[meta_data['id2celltype'][target_qtdid]]}: {meta_data['id2name'][target_qtdid]}",
     #     fontsize=12,
     #     y=0.98,
     # )
 
-    # 调整布局并保存
+    # Adjust layout and save
     plt.tight_layout()
     plt.savefig(
         os.path.join(save_path, "single_study", f"f3cor_{target_qtdid}.pdf"),
@@ -318,13 +318,13 @@ def plot_cor_density(summary_df, summary_sign_df, target_qtdid):
     target_summary_df = summary_df.copy()
     target_summary_sign_df = summary_sign_df.copy()
 
-    # 添加分组标签
+    # Add group labels
     target_summary_df.loc[:, "Type"] = "Heritability Significant"
     target_summary_sign_df.loc[:, "Type"] = "Correlation Significant"
     # remove negtive cor
     # target_summary_sign_df = target_summary_sign_df[target_summary_sign_df.COR > 0]
 
-    # 合并数据
+    # Combine the data
     combined_df = pd.concat(
         [target_summary_df, target_summary_sign_df], ignore_index=True
     )
@@ -334,7 +334,7 @@ def plot_cor_density(summary_df, summary_sign_df, target_qtdid):
     # print(target_summary_df.COR_X_ORI.describe())
     # print(target_summary_sign_df.COR_X_ORI.describe())
 
-    # 使用 displot 并添加 rug
+    # Use displot with a rug
     g = sns.displot(
         data=combined_df,
         x="COR_X_ORI",
@@ -354,7 +354,7 @@ def plot_cor_density(summary_df, summary_sign_df, target_qtdid):
         # aspect=0.7,
         aspect=1.0,
     )
-    # 设置图例
+    # Configure the legend
     sns.move_legend(
         g,
         "upper left",
@@ -442,11 +442,11 @@ def plot_upset(eGene_df, target_qtdid):
 
 #     target_summary_df = summary_df.copy()
 
-#     # 剪切COR值以获得更好的可视化效果
+#     # Clip COR values for visualization
 #     target_summary_df.loc[:, "COR"] = target_summary_df["COR"].clip(lower=-10, upper=10)
 #     # print(target_summary_df.COR.describe())
 
-#     # 使用 displot
+#     # Use displot
 #     g = sns.displot(
 #         data=target_summary_df,
 #         x="COR",
@@ -455,7 +455,7 @@ def plot_upset(eGene_df, target_qtdid):
 #         stat="count",
 #         kde=True,
 #         alpha=0.5,
-#         color="#120eff",  # 直接使用蓝色
+#         color="#120eff",  # Use blue directly
 #         height=4,
 #         aspect=1.2,
 #     )
@@ -474,54 +474,56 @@ def plot_upset(eGene_df, target_qtdid):
 #     plt.close()
 
 
+
+def main(study="QTD000081", *, cohort=None, panels="combined"):
+    """Recompute one manuscript case study from corrected gene summaries."""
+    from figures.paths import check_cohort, POPULATION, TISSUE_SOURCE
+    from figures import combine_case_study
+    import tempfile, shutil
+    global save_path
+    cohort = cohort or f"{POPULATION}_{TISSUE_SOURCE}"
+    check_cohort(cohort)
+    if study not in target_qtdids:
+        raise ValueError(f"Unknown auxiliary study: {study}")
+    significant, all_data = load_all_summary()
+    all_data = all_data.loc[all_data.QTDid == study].copy()
+    significant = significant.loc[significant.QTDid == study].copy()
+    h2 = ((all_data.H1SQ / all_data.H1SQSE > norm.isf(.05)) &
+          (all_data.H2SQ / all_data.H2SQSE > norm.isf(.05)) &
+          (all_data.H1SQ > 1e-12) & (all_data.H2SQ > 1e-12))
+    data = all_data.loc[h2].copy()
+    destination = Path(save_path)
+    outputs = []
+    original_path = save_path
+    with tempfile.TemporaryDirectory(prefix="case_", dir=destination.parent) as work:
+        try:
+            save_path = work
+            (Path(work) / "single_study").mkdir()
+            if panels in {"combined", "correlations"}:
+                plot_cor_box(significant, study, POPULATION)
+            if panels in {"combined", "monocyte"}:
+                plot_neff_scatter(data, study, text_annot=True)
+                plot_upset(format_eGene_df(data), study)
+            if panels == "combined":
+                combine_case_study.input_path = str(Path(work) / "single_study")
+                combine_case_study.output_path = str(destination)
+                combine_case_study.combine_pdfs(study)
+                outputs = [destination / f"f3combined_{study}.pdf"]
+            elif panels == "correlations":
+                output = destination / f"correlation_ratios_{study}.pdf"
+                shutil.copy2(Path(work) / "single_study" / f"f3cor_{study}.pdf", output)
+                outputs = [output]
+            elif panels == "monocyte":
+                for stem in [f"f3neff_scatter_{study}_annot", f"f3egene_upset_{study}"]:
+                    output = destination / f"{stem}.pdf"
+                    shutil.copy2(Path(work) / "single_study" / f"{stem}.pdf", output)
+                    outputs.append(output)
+            else:
+                raise ValueError(f"Unknown case-study panels: {panels}")
+        finally:
+            save_path = original_path
+            plt.close("all")
+    return outputs
+
 if __name__ == "__main__":
-    if not os.path.exists(f"{save_path}/single_study/"):
-        os.makedirs(f"{save_path}/single_study/")
-    if not os.path.exists(summary_output_dir):
-        os.makedirs(summary_output_dir)
-    summary_sign_df_all, summary_df_all = load_all_summary()
-    summary_rows = []
-    for target_qtdid in target_qtdids:
-        summary_df = summary_df_all[summary_df_all.QTDid == target_qtdid].copy()
-        summary_df_all_study = summary_df.copy()
-        summary_sign_df = summary_sign_df_all[
-            summary_sign_df_all.QTDid == target_qtdid
-        ].copy()
-        # QTDid,GENE,NSNP,H1SQ,H1SQSE,H2SQ,H2SQSE,COV,COV_PVAL,TAR_SNEFF,TAR_CNEFF,TAR_TNEFF,TAR_SeSNP,TAR_CeSNP,TAR_TeSNP,AUX_SNEFF,AUX_CNEFF,AUX_TNEFF,AUX_SeSNP,AUX_CeSNP,AUX_TeSNP,TISSUE_SNEFF,TISSUE_SeSNP
-        ## filter h2 not significant
-        z_threshold = p2z(0.1)
-        summary_df.loc[:, "H1_SIGN"] = (
-            summary_df.H1SQ / summary_df.H1SQSE
-        ) > z_threshold
-        summary_df.loc[:, "H2_SIGN"] = (
-            summary_df.H2SQ / summary_df.H2SQSE
-        ) > z_threshold
-        both_sign_index = (
-            summary_df.H1_SIGN
-            & summary_df.H2_SIGN
-            & (summary_df.H1SQ > 1e-12)
-            & (summary_df.H2SQ > 1e-12)
-        )
-        summary_df = summary_df.loc[both_sign_index, :]
-        summary_rows.append(
-            summarize_cor_density_by_study(
-                summary_df_all_study, summary_df, summary_sign_df, target_qtdid
-            )
-        )
-        plot_cor_density(summary_df, summary_sign_df, target_qtdid)
-        ## scatter plot
-        plot_neff_scatter(summary_df, target_qtdid)
-        plot_neff_scatter(summary_df, target_qtdid, text_annot=False)
-        # ## cor group plot
-        plot_cor_box(summary_sign_df, target_qtdid)
-        eGene_df = format_eGene_df(summary_df)
-        plot_upset(eGene_df, target_qtdid)
-        print(
-            f"Processed {target_qtdid}: {meta_data['id2celltype'][target_qtdid]} - {meta_data['id2name'][target_qtdid]}"
-        )
-    summary_table = pd.DataFrame(summary_rows)
-    summary_table.to_csv(
-        os.path.join(summary_output_dir, "f3cor_density_summary_by_study.tsv"),
-        sep="\t",
-        index=False,
-    )
+    main()

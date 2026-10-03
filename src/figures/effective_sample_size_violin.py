@@ -153,19 +153,25 @@ def f3violin(summary_sign_df):
     print("Figure saved to:", os.path.join(save_path, "f3violin.pdf"))
 
 
+
+def main(cohort=None):
+    """Regenerate the EAS effective-sample-size distribution and study means."""
+    from figures.paths import check_cohort, POPULATION, TISSUE_SOURCE
+    cohort = cohort or f"{POPULATION}_{TISSUE_SOURCE}"
+    check_cohort(cohort)
+    if not cohort.startswith("EAS_"):
+        raise ValueError("Use afr_effective_sample_size.main for the AFR cohort")
+    data, _ = load_all_summary()
+    data["NAME"] = data.QTDid.map(meta_data["id2name"])
+    data["celltype"] = data.QTDid.map(meta_data["id2celltype"])
+    means = data.groupby("NAME")[["TAR_CNEFF", "TAR_TNEFF"]].mean()
+    means.columns = ["traceC", "traceCB"]
+    means.index.name = "Auxiliary study"
+    means.loc["Average"] = means.mean()
+    means.to_csv(Path(save_path) / "effective_sample_size_means.csv")
+    f3violin(remove_outliers(data.copy()))
+    plt.close("all")
+    return {"figures": [Path(save_path) / "f3violin.pdf"], "table": means.round(2)}
+
 if __name__ == "__main__":
-    summary_sign_df, _ = load_all_summary()
-    # QTDid,GENE,NSNP,H1SQ,H1SQSE,H2SQ,H2SQSE,COV,COV_PVAL,TAR_SNEFF,TAR_CNEFF,TAR_TNEFF,TAR_SeSNP,TAR_CeSNP,TAR_TeSNP,AUX_SNEFF,AUX_CNEFF,AUX_TNEFF,AUX_SeSNP,AUX_CeSNP,AUX_TeSNP,TISSUE_SNEFF,TISSUE_SeSNP
-    summary_sign_df.loc[:, "NAME"] = summary_sign_df.QTDid.map(meta_data["id2name"])
-    summary_sign_df.loc[:, "celltype"] = summary_sign_df.QTDid.map(
-        meta_data["id2celltype"]
-    )
-    print("Summary Sign DataFrame:")
-    agg_df = (
-        summary_sign_df.loc[:, ["NAME", "celltype", "TAR_CNEFF", "TAR_TNEFF"]]
-        .groupby("NAME")
-        .agg(TraceC=("TAR_CNEFF", "mean"), TraceCB=("TAR_TNEFF", "mean"))
-    )
-    print(agg_df.round(2))
-    summary_sign_df = remove_outliers(summary_sign_df)
-    f3violin(summary_sign_df)
+    main()

@@ -52,11 +52,11 @@ def count_egene(df, replicate_egenes):
             df.loc[:, "is_replicate"] & df.loc[:, f"TAR_{m}eGene"]
         ).astype(int)
 
-    # traceC 相对于 Original 的新 eGene
+    # traceC eGenes newly identified relative to Original
     df["new_in_C"] = (df["TAR_CeGene"] > 0) & (df["TAR_SeGene"] == 0)
     df["new_in_C_replicate"] = df["new_in_C"] & df["is_replicate"]
 
-    # traceCB 相对于 traceC 的新 eGene
+    # traceCB eGenes newly identified relative to traceC
     df["new_in_T"] = (df["TAR_TeGene"] > 0) & (df["TAR_CeGene"] == 0)
     df["new_in_T_replicate"] = df["new_in_T"] & df["is_replicate"]
 
@@ -103,7 +103,7 @@ def count_egene(df, replicate_egenes):
     print("Average replicate rate:")
     print(replicate_rate)
 
-    # 计算并打印新发现 eGene 的平均复现率
+    # Compute and print mean replication rates for newly identified eGenes
     print("\nAverage replicate rate for newly discovered eGenes:")
     new_C_total = count_df["new_in_C"].sum()
     new_C_replicate_total = count_df["new_in_C_replicate"].sum()
@@ -321,23 +321,23 @@ def plot_growth_scatter(
 def f3egene(plot_df):
     method_names = meta_data["method_name"]
     legend_order = meta_data["method_name"] + [m + " (replicated)" for m in method_names]
-    fig, ax = plt.subplots(figsize=(8, 5))  # 增加高度以容纳上方标注
+    fig, ax = plt.subplots(figsize=(8, 5))  # Increase height to fit annotations above the plot
 
-    # 设置x轴位置
+    # Set x-axis positions
     plot_df.QTDid = pd.Categorical(
         plot_df.QTDid, categories=meta_data["QTDids"], ordered=True
     )
     plot_df = plot_df.sort_values("QTDid")
     studies = plot_df.name.unique()
     x = np.arange(len(studies))
-    width = 0.35  # 条形宽度
+    width = 0.35  # Bar width
 
-    # 绘制每个方法的条形图
+    # Draw bars for each method
     for i, m in enumerate(reversed(method_names)):
-        # 原始数据
+        # Original data
         ax.bar(x - width / 2, plot_df[m], width, label=m, color=meta_data["Colors"][m])
 
-        # replicate数据
+        # Replication data
         ax.bar(
             x + width / 2,
             plot_df[m + "_replicate"],
@@ -346,6 +346,7 @@ def f3egene(plot_df):
             color=meta_data["Colors"][m],
             # alpha=0.7,
             hatch="\\\\",
+            edgecolor="black", linewidth=0,
         )
 
     ax.set_ylabel("Number of eGenes")
@@ -355,11 +356,11 @@ def f3egene(plot_df):
 
     add_celltype_background(ax, **CELLTYPE_HEADER_LAYOUTS[POPULATION])
 
-    # 图例handles和labels
+    # Legend handles and labels
     handles, labels = ax.get_legend_handles_labels()
-    # 创建label到handle的映射
+    # Map labels to handles
     label_to_handle = dict(zip(labels, handles))
-    # 按照legend_order重新排序
+    # Reorder using legend_order
     ordered_handles = [
         label_to_handle[label] for label in legend_order if label in label_to_handle
     ]
@@ -455,15 +456,42 @@ def f3egene_growth_celltype_proportion(plot_df):
     )
 
 
+
+def main(cohort=None, *, analysis="counts"):
+    """Count manuscript eGenes and their Wang et al. gene-level replication."""
+    from figures.paths import check_cohort, TISSUE_SOURCE
+    check_cohort(cohort or f"{POPULATION}_{TISSUE_SOURCE}")
+    _, data = load_all_summary()
+    data = data.loc[data.NSNP >= 100].copy()
+    replication = pd.read_csv(require_file(REPLICATION_EGENES, "TRACECB_REPLICATION_EGENES"))
+    counts = count_egene(data, replication.gene)
+    if analysis == "counts":
+        f3egene(counts)
+        columns = ["name", "Original", "traceC", "traceCB", "Original_replicate", "traceC_replicate", "traceCB_replicate"]
+        table = counts[columns].copy().set_index("name")
+        for method in meta_data["method_name"]:
+            table[f"{method} replication rate"] = table[f"{method}_replicate"] / table[method]
+        table.index.name = "Auxiliary study"
+        if cohort == "AFR_eQTLGen":
+            table = table[["Original", "traceC", "traceCB"]]
+        table.loc["Average"] = table.mean()
+        table.to_csv(Path(save_path) / "egene_replication.csv")
+        figures = [Path(save_path) / "f3egene.pdf"]
+    elif analysis in {"sample_size_gain", "cell_proportion_gain"}:
+        if cohort != "EAS_eQTLGen":
+            raise ValueError("Manuscript eGene-growth regressions use EAS_eQTLGen")
+        growth = prepare_growth_df(counts)
+        if analysis == "sample_size_gain":
+            f3egene_growth_samplesize(growth)
+            figures = [Path(save_path) / "f3egene_growth_samplesize.pdf"]
+        else:
+            f3egene_growth_celltype_proportion(growth)
+            figures = [Path(save_path) / "f3egene_growth_celltype_proportion.pdf"]
+        table = None
+    else:
+        raise ValueError(f"Unknown eGene analysis: {analysis}")
+    plt.close("all")
+    return {"figures": figures, "table": table.round(3) if table is not None else None}
+
 if __name__ == "__main__":
-    _, summary_df = load_all_summary()
-    replicate_df = pd.read_csv(
-        require_file(REPLICATION_EGENES, "TRACECB_REPLICATION_EGENES")
-    )
-    replicate_egenes = replicate_df.gene
-    plot_df = count_egene(summary_df, replicate_egenes)
-    f3egene(plot_df)
-    # f3egene_increment(plot_df)
-    growth_df = prepare_growth_df(plot_df)
-    f3egene_growth_samplesize(growth_df)
-    f3egene_growth_celltype_proportion(growth_df)
+    main()

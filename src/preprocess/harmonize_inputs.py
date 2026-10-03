@@ -269,7 +269,23 @@ def record_gene_snp_count(save_dir, chr, num_snps, num_genes):
         )
 
 
-def main(args, chr, save_dir):
+def main(args=None, chr=None, save_dir=None, *, summary_path=None, cohort=None, output_dir=None):
+    """Harmonize a chromosome or present the cohort-specific harmonized inventory."""
+    if summary_path is not None:
+        from pathlib import Path
+        from figures.paths import check_cohort
+        from figures.utils import meta_data
+        check_cohort(cohort)
+        table = pd.read_csv(summary_path)
+        table = table.loc[table.dataset.eq(cohort)].copy()
+        if len(table) != 10 or table.qtdid.nunique() != 10:
+            raise ValueError("Expected ten manuscript study configurations")
+        table["Auxiliary study"] = table.qtdid.map(meta_data["id2name"])
+        table = table.rename(columns={"dataset": "Cohort", "qtdid": "Study ID", "num_genes": "Genes", "num_snps": "SNPs", "avg_snps_per_gene": "Mean SNPs per gene"})
+        table = table.round({"Mean SNPs per gene": 2})
+        destination = Path(output_dir); destination.mkdir(parents=True, exist_ok=True)
+        table.to_csv(destination / "harmonized_input_inventory.csv", index=False)
+        return table
     study = args.studyid
     celltype = args.celltype
     print(f"\nStart merging chr {chr} of {study} and {celltype} at {time.ctime()}")

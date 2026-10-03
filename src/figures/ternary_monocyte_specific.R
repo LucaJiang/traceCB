@@ -43,9 +43,9 @@ for (file in all_files) {
   if (match_result[[1]][1] != -1) {
     # split the filename by _
     # bcx_mon_(eQTLGen|GTEx)_QTD000115_Monocytes_coloc.csv
-    # 索引: 1    2    3        4         5         6
+    # Indices: 1    2    3        4         5         6
     filename_parts <- strsplit(filename, "_")[[1]]
-    qtdid <- filename_parts[4] # 修改为索引4
+    qtdid <- filename_parts[4] # Use index 4
     current_data$qtdid <- qtdid
     if (length(all_results) == 0) {
       all_results <- current_data
@@ -83,14 +83,14 @@ all_results <- all_results %>%
 all_results$qtdname <- meta_data$id2name[all_results$qtdid]
 all_results$qtdname <- as.factor(unlist(all_results$qtdname))
 
-# 创建基因ID到基因名称的映射
+# Map gene IDs to gene names
 gene_name_mapping <- setNames(label_gene_name, label_gene)
 
-# 筛选出要标记的基因
+# Select genes to label
 label_data <- all_results[all_results$gene == label_gene, ]
 label_data$gene_name <- gene_name_mapping[label_data$gene]
 
-# 添加标签名称映射
+# Add label mappings
 label_name_shorten <- list(
   "Monocytes" = "Monocyte",
   "CD4+T_cells" = "CD4T",
@@ -100,7 +100,7 @@ label_name_shorten <- list(
 )
 
 apply_tern_settings <- function(p, title, x_col, y_col) {
-  # 为标记数据创建临时列，包括z坐标
+  # Add temporary columns for labeled points, including z coordinates
   temp_label_data <- label_data
   temp_label_data$plot_x <- temp_label_data[[x_col]]
   temp_label_data$plot_y <- temp_label_data[[y_col]]
@@ -117,7 +117,7 @@ apply_tern_settings <- function(p, title, x_col, y_col) {
       color = "#456aff",
     ) +
     geom_point(size = 0.8) +
-    # 添加标记基因的空心圆圈 - 用固定颜色
+    # Highlight labeled genes with open circles in a fixed color
     geom_point(
       data = temp_label_data[temp_label_data$gene_name == label_gene_name, ],
       aes(x = plot_x, y = plot_y, z = plot_z),
@@ -205,7 +205,7 @@ plots_row <- plot_grid(
   vjust = 0
 )
 
-# 创建研究图例
+# Create the study legend
 standalone_legend <-
   ggplot(all_results, aes(x = 1, y = 1, color = qtdname)) +
   geom_point() +
@@ -227,7 +227,7 @@ standalone_legend <-
     legend.box.margin = margin(0, 0, 0, 0)
   )
 
-# 创建基因标记图例
+# Create the gene-marker legend
 gene_legend_plot <- ggplot(
   data.frame(gene = label_gene_name, x = 1, y = 1),
   aes(x = x, y = y, color = gene)
@@ -255,21 +255,21 @@ gene_legend_plot <- ggplot(
     legend.margin = margin(0, 0, 0, 0),
     legend.box.margin = margin(0, 0, 0, 0)
   )
-# 提取图例
+# Extract legends
 study_legend <- figure_get_legend(standalone_legend)
 gene_legend <- figure_get_legend(gene_legend_plot)
 
-# 合并图例
+# Combine legends
 combined_legend <- plot_grid(
   study_legend,
   gene_legend,
   ncol = 2,
-  rel_widths = c(0.7, 0.3), # 调整宽度比例
-  align = "h", # 水平对齐
-  axis = "tb" # 顶部和底部对齐
+  rel_widths = c(0.7, 0.3), # Set relative widths
+  align = "h", # Align horizontally
+  axis = "tb" # Align top and bottom
 )
 
-# 主标题设置
+# Set the main title
 title <- ggdraw() +
   draw_label(
     paste0(
@@ -286,15 +286,15 @@ title <- ggdraw() +
 
 final_plot <- plot_grid(
   title,
-  # 顶部标题
+  # Top title
   combined_legend,
-  # 合并的图例
+  # Combined legend
   plots_row,
-  # 三个图表
+  # Three plots
   ncol = 1,
-  # 垂直排列
+  # Stack vertically
   greedy = TRUE,
-  rel_heights = c(0.04, 0.06, 0.40) # 调整高度比例
+  rel_heights = c(0.04, 0.06, 0.40) # Set relative heights
 )
 print(final_plot)
 ggsave(

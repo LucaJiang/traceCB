@@ -54,7 +54,7 @@ def f3neff_ratio_samplesize(summary_sign_df):
     # plot
     fig, ax = plt.subplots(figsize=(6, 4))
     # Add regression line and confidence interval, exclude qtdid == "BLUEPRINT(191)" or "BLUEPRINT(167)"
-    blueprint_rows = samplesize_df.QTDid.isin(["QTD000021", "QTD000031"])
+    blueprint_rows = samplesize_df.QTDid.isin(["QTD000021", "QTD000031"]) if os.environ.get("TARGET_POPULATION", "EAS") == "EAS" else pd.Series(False, index=samplesize_df.index)
     x = samplesize_df.loc[~blueprint_rows, "SAMPLE_SIZE"]
     y = samplesize_df.loc[~blueprint_rows, "TAR_CNEFF_SNEFF_RATIO"]
 
@@ -115,27 +115,27 @@ def f3neff_ratio_samplesize(summary_sign_df):
             )
         )
 
-    # 设置避让参数
+    # Configure label repulsion
     adjust_text(
         texts_upper,
         ax=ax,
         ha="center",
         va="center",
-        force_text=(4.0, 4.0),  # 增加文本之间的排斥力
-        force_points=(0.5, 0.5),  # 增加文本与点之间的排斥力
+        force_text=(4.0, 4.0),  # Increase repulsion between labels
+        force_points=(0.5, 0.5),  # Increase repulsion between labels and points
         force_objects=(0.5, 0.5),
-        expand_text=(1.5, 1.5),  # 增加文本周围的扩展区域
-        expand_points=(1.5, 1.5),  # 增加点周围的扩展区域
-        expand_objects=(1.5, 1.5),  # 增加对象周围的扩展区域
+        expand_text=(1.5, 1.5),  # Expand the area around labels
+        expand_points=(1.5, 1.5),  # Expand the area around points
+        expand_objects=(1.5, 1.5),  # Expand the area around objects
         min_arrow_len=16,
-        lim=8000,  # 增加迭代次数
-        precision=0.0001,  # 提高精度
+        lim=8000,  # Increase the iteration limit
+        precision=0.0001,  # Increase precision
         arrowprops=dict(
             arrowstyle="->",
             color="grey",
             lw=0.5,
-            shrinkA=4,  # 增加箭头与文本的距离
-            shrinkB=2,  # 增加箭头与点的距离
+            shrinkA=4,  # Increase arrow-to-label spacing
+            shrinkB=2,  # Increase arrow-to-point spacing
         ),
     )
     ax.set_xlabel("Sample Size of Study")
@@ -186,11 +186,11 @@ def f3neff_ratio_celltype_proportion(summary_sign_df):
 
     # plot
     fig, ax = plt.subplots(figsize=(6, 4))
-    # 添加回归线和置信区间
+    # Add the regression line and confidence interval
     x_lower = celltype_proportion_df["CELL_TYPE_PROP"]
     y_lower = celltype_proportion_df["TAR_TNEFF_CNEFF_RATIO"]
 
-    # 计算回归线
+    # Compute the regression line
     slope_lower, intercept_lower, r_value_lower, p_value_lower, std_err_lower = (
         stats.linregress(x_lower, y_lower)
     )
@@ -201,7 +201,7 @@ def f3neff_ratio_celltype_proportion(summary_sign_df):
         f"Regression line: y = {slope_lower:.4f} * x + {intercept_lower:.4f}, R^2 = {r_value_lower**2:.4f}"
     )
 
-    # 绘制回归线
+    # Draw the regression line
     ax.plot(
         line_x_lower,
         line_y_lower,
@@ -211,7 +211,7 @@ def f3neff_ratio_celltype_proportion(summary_sign_df):
         alpha=0.5,
     )
 
-    # 绘制置信区间
+    # Draw the confidence interval
     ax.fill_between(
         line_x_lower,
         line_y_lower - margin_lower,
@@ -226,13 +226,13 @@ def f3neff_ratio_celltype_proportion(summary_sign_df):
         data=celltype_proportion_df,
         ax=ax,
         palette=meta_data["celltype_colors"],
-        s=50,  # 稍微增大点的大小
+        s=50,  # Slightly increase marker size
         alpha=1,
         edgecolor="gray",
         linewidth=0.5,
     )
 
-    # 采用斜向偏移策略
+    # Use diagonal label offsets
     texts_lower = []
     for i, row in celltype_proportion_df.iterrows():
         texts_lower.append(
@@ -251,21 +251,21 @@ def f3neff_ratio_celltype_proportion(summary_sign_df):
         ax=ax,
         ha="center",
         va="center",
-        force_text=(4.0, 4.0),  # 增加文本之间的排斥力
-        force_points=(0.5, 0.5),  # 增加文本与点之间的排斥力
+        force_text=(4.0, 4.0),  # Increase repulsion between labels
+        force_points=(0.5, 0.5),  # Increase repulsion between labels and points
         force_objects=(0.5, 0.5),
-        expand_text=(1.5, 1.5),  # 增加文本周围的扩展区域
-        expand_points=(1.5, 1.5),  # 增加点周围的扩展区域
-        expand_objects=(1.5, 1.5),  # 增加对象周围的扩展区域
-        lim=4000,  # 增加迭代次数
-        precision=0.0001,  # 提高精度
+        expand_text=(1.5, 1.5),  # Expand the area around labels
+        expand_points=(1.5, 1.5),  # Expand the area around points
+        expand_objects=(1.5, 1.5),  # Expand the area around objects
+        lim=4000,  # Increase the iteration limit
+        precision=0.0001,  # Increase precision
         min_arrow_len=12,
         arrowprops=dict(
             arrowstyle="->",
             color="grey",
             lw=0.5,
-            shrinkA=4,  # 增加箭头与文本的距离
-            shrinkB=2,  # 增加箭头与点的距离
+            shrinkA=4,  # Increase arrow-to-label spacing
+            shrinkB=2,  # Increase arrow-to-point spacing
         ),
     )
     ax.set_xlabel("Cell Type Proportion (Mean)")
@@ -292,20 +292,28 @@ def f3neff_ratio_celltype_proportion(summary_sign_df):
     )
 
 
-if __name__ == "__main__":
-    summary_sign_df, _ = load_all_summary()
-    summary_sign_df = remove_outliers(summary_sign_df)
-    summary_sign_df.loc[:, "NAME"] = summary_sign_df.QTDid.map(meta_data["id2name"])
 
-    # prepare data
-    summary_sign_df.loc[:, "SAMPLE_SIZE"] = summary_sign_df.NAME.str.extract(
-        r"\((\d+)\)"  # NAME: BLUEPRINT(191)
-    ).astype(int)
-    summary_sign_df.loc[:, "TAR_CNEFF_SNEFF_RATIO"] = (
-        summary_sign_df.TAR_CNEFF / summary_sign_df.TAR_SNEFF
-    )
-    summary_sign_df.loc[:, "TAR_TNEFF_CNEFF_RATIO"] = (
-        summary_sign_df.TAR_TNEFF / summary_sign_df.TAR_CNEFF
-    )
-    f3neff_ratio_samplesize(summary_sign_df)
-    f3neff_ratio_celltype_proportion(summary_sign_df)
+def main(cohort=None, *, relationship="both"):
+    """Plot study-level effective sample size gains against auxiliary resources."""
+    from figures.paths import check_cohort, POPULATION, TISSUE_SOURCE
+    check_cohort(cohort or f"{POPULATION}_{TISSUE_SOURCE}")
+    data, _ = load_all_summary()
+    data = remove_outliers(data.copy())
+    data["NAME"] = data.QTDid.map(meta_data["id2name"])
+    data["SAMPLE_SIZE"] = data.NAME.str.extract(r"\((\d+)\)").astype(int)
+    data["TAR_CNEFF_SNEFF_RATIO"] = data.TAR_CNEFF / data.TAR_SNEFF
+    data["TAR_TNEFF_CNEFF_RATIO"] = data.TAR_TNEFF / data.TAR_CNEFF
+    outputs = []
+    if relationship in {"both", "sample_size"}:
+        f3neff_ratio_samplesize(data.copy())
+        outputs.append(Path(save_path) / "f3neff_ratio_samplesize.pdf")
+    if relationship in {"both", "cell_proportion"}:
+        f3neff_ratio_celltype_proportion(data.copy())
+        outputs.append(Path(save_path) / "f3neff_ratio_celltype_proportion.pdf")
+    if not outputs:
+        raise ValueError(f"Unknown relationship: {relationship}")
+    plt.close("all")
+    return outputs
+
+if __name__ == "__main__":
+    main()

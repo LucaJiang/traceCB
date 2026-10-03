@@ -21,58 +21,36 @@ map_dict = {
     "Monocytes": ["Monocytes"],
 }
 
-data_path = require_file(CELL_PROPORTIONS, "TRACECB_CELL_PROPORTIONS")
-raw_df = pd.read_csv(data_path, header=0)
-raw_df.columns = [x.replace(".", " ") for x in raw_df.columns]
-raw_df.head()
+def main(*, input_path=None, output_dir=None, draw=True):
+    """Aggregate donor-level LM22 fractions into the five manuscript cell types."""
+    from pathlib import Path
+    source = require_file(input_path or CELL_PROPORTIONS, "TRACECB_CELL_PROPORTIONS")
+    destination = Path(output_dir or save_path)
+    destination.mkdir(parents=True, exist_ok=True)
+    raw = pd.read_csv(source)
+    raw.columns = [column.replace(".", " ") for column in raw.columns]
+    fractions = pd.DataFrame({cell: raw[columns].sum(axis=1) for cell, columns in map_dict.items()})
+    fractions.index = raw["Mixture"] if "Mixture" in raw else raw.iloc[:, 0]
+    if fractions.index.duplicated().any() or not fractions.ge(0).all().all():
+        raise ValueError("Invalid donor-level proportions")
+    means = fractions.mean().mul(100).rename("Mean proportion (%)").to_frame()
+    means.index.name = "Cell type"
+    means.to_csv(destination / "cell_type_proportion_means.csv")
+    outputs = []
+    if draw:
+        frame = fractions.melt(var_name="Cell Type", value_name="Proportion")
+        frame["Cell Type"] = frame["Cell Type"].map(label_name_shorten)
+        palette = {label_name_shorten[key]: value for key, value in meta_data["celltype_colors"].items()}
+        fig, ax = plt.subplots(figsize=(6, 4))
+        sns.violinplot(data=frame, x="Cell Type", y="Proportion", hue="Cell Type", palette=palette, cut=0, linewidth=1, ax=ax)
+        ax.set_title(f"GTEx whole blood: {len(fractions):,} donors")
+        fig.tight_layout()
+        path = destination / "cell_type_proportions.pdf"
+        fig.savefig(path, bbox_inches="tight")
+        plt.close(fig)
+        outputs.append(path)
+    return {"figures": outputs, "table": means.round(8)}
 
-# %% get celltype level proportion
-ct_proportion_df = pd.DataFrame(columns=["Mixture"] + list(map_dict.keys()))
-ct_proportion_df["Mixture"] = raw_df["Mixture"]
-for ct, ct_list in map_dict.items():
-    ct_proportion_df[ct] = raw_df[ct_list].sum(axis=1)
-ct_proportion_df = ct_proportion_df.set_index("Mixture")
-print(ct_proportion_df)
-print("Average cell type proportions:")
-for ct in map_dict.keys():
-    print(f"{ct}: {ct_proportion_df[ct].mean():.10f}")
 
-
-# %%
-# Convert data to long format for plotting
-df_long = ct_proportion_df.melt(var_name="Cell Type", value_name="Proportion")
-# Use new labels
-df_long["Cell Type"] = df_long["Cell Type"].map(label_name_shorten)
-
-
-# Create boxplot
-plt.figure(figsize=(6, 6), dpi=300)
-# Update palette to match new short labels
-short_name_colors = {
-    label_name_shorten[k]: v for k, v in meta_data["celltype_colors"].items()
-}
-# Create violin plot
-ax = sns.violinplot(
-    x="Cell Type",
-    y="Proportion",
-    data=df_long,
-    palette=short_name_colors,
-    hue="Cell Type",
-    cut=0,  # Set the extension degree of the violin plot
-    linewidth=1,
-)
-
-# Add title and labels
-ax.set_title("Cell Type Proportions of GTEx whole blood", fontsize=16)
-ax.set_xlabel("Cell Type", fontsize=12)
-ax.set_ylabel("Proportion", fontsize=12)
-
-# Rotate x-axis labels to prevent overlap
-# plt.xticks(rotation=30, ha="center")
-plt.tight_layout()
-plt.savefig(
-    os.path.join(save_path, "cell_type_proportions.pdf"),
-    bbox_inches="tight",
-)
-plt.show()
-# %%
+if __name__ == "__main__":
+    main()

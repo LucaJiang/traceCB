@@ -236,6 +236,7 @@ def plot(
         hue_order=METHODS,
         estimator="mean",
         errorbar=("ci", 95),
+        seed=20261003,
         dodge=0.45,
         linestyles="--",
         linewidth=1.6,
@@ -248,7 +249,7 @@ def plot(
         ax.set_xlabel(label_map[x], labelpad=10)
         ax.grid(True, alpha=0.8)
         if metric == "alpha":
-            set_alpha_yticks(ax, y0, y1)
+            set_alpha_yticks(ax, *ax.get_ylim())
             ax.axhline(0.05, color="#e63946", linestyle="--", linewidth=1.8)
         ax.set_title(ax.get_title(), pad=12)
 
@@ -290,7 +291,7 @@ def plot(
     print(f"Plot saved to {save_name}")
 
 
-def main():
+def main(argv=None, *, result_table=None, **parameters):
     parser = argparse.ArgumentParser()
     parser.add_argument("--base_path", default="bench/result")
     parser.add_argument(
@@ -310,12 +311,16 @@ def main():
         default=None,
         help="Filter to true omega or estimated omega result folders.",
     )
-    args = parser.parse_args()
+    parser.set_defaults(**parameters)
+    for action in parser._actions:
+        if action.dest in parameters:
+            action.required = False
+    args = parser.parse_args([] if parameters else argv)
 
     result_path = os.path.join(args.base_path, args.runname)
     if not os.path.isdir(result_path):
         raise FileNotFoundError(result_path)
-    result_df = get_result_table(result_path, args.metric, args.target)
+    result_df = pd.read_csv(result_table) if result_table else get_result_table(result_path, args.metric, args.target)
     suffix = ""
     if args.omega is not None and "omega" in result_df.columns:
         omega_value = args.omega == "true"
@@ -326,7 +331,9 @@ def main():
     if result_df.empty:
         raise ValueError(f"No rows left after filtering {result_path}")
     result_csv = f"result_df_tracecb2{suffix}.csv"
-    result_df.to_csv(os.path.join(result_path, result_csv), index=False)
+    img_dir = args.img_dir or os.path.join(args.base_path, "img")
+    os.makedirs(img_dir, exist_ok=True)
+    result_df.to_csv(os.path.join(img_dir, args.runname + "_" + result_csv), index=False)
     plot(
         result_df,
         args.runname,
@@ -337,6 +344,8 @@ def main():
         suffix,
         args.img_dir,
     )
+
+    return [build_plot_path(img_dir, args.runname, args.metric, suffix)]
 
 
 if __name__ == "__main__":

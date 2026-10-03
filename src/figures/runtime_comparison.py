@@ -6,7 +6,11 @@ import json
 from figures.paths import FIGURE_DIR, METADATA_FILE, TIMING_FILE, require_file
 
 
-def main():
+def main(cohort="EAS_eQTLGen"):
+    from figures.paths import check_cohort
+    check_cohort(cohort)
+    if cohort != "EAS_eQTLGen":
+        raise ValueError("The manuscript runtime panel uses EAS_eQTLGen")
     # Define paths
     data_path = require_file(TIMING_FILE, "TRACECB_TIMING_FILE")
     meta_path = require_file(METADATA_FILE, "TRACECB_FIGURE_METADATA")
@@ -159,6 +163,8 @@ def main():
     fig.savefig(output_plot, dpi=300, bbox_inches="tight", pad_inches=0.1)
     plt.close(fig)
     print(f"Visualization saved to: {output_plot}")
+
+    return [output_plot]
 
 
 if __name__ == "__main__":

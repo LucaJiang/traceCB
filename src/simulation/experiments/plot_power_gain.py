@@ -14,7 +14,10 @@ SIMULATION_DIR = Path(__file__).resolve().parents[1]
 if str(SIMULATION_DIR) not in sys.path:
     sys.path.insert(0, str(SIMULATION_DIR))
 
-from plot_results import color_map
+try:
+    from ..plot_results import color_map
+except ImportError:
+    from plot_results import color_map
 
 METHOD_COLUMNS = ["sumstat", "cross", "tissue"]
 CATEGORY_COLORS = [
@@ -26,7 +29,7 @@ CATEGORY_COLORS = [
 ]
 
 
-def parse_args():
+def parse_args(argv=None, **parameters):
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--base_path",
@@ -56,7 +59,11 @@ def parse_args():
         default="true",
         help="Read true-omega or estimated-omega aggregate result tables.",
     )
-    return parser.parse_args()
+    parser.set_defaults(**parameters)
+    for action in parser._actions:
+        if action.dest in parameters:
+            action.required = False
+    return parser.parse_args([] if parameters else argv)
 
 
 def read_result_df(base_path, runname, omega):
@@ -186,8 +193,8 @@ def plot_figure(tracec_summary, tracecb_summary, output_prefix):
     plt.close(fig)
 
 
-def main():
-    args = parse_args()
+def main(argv=None, **parameters):
+    args = parse_args(argv, **parameters)
     tracec_df = read_result_df(args.base_path, args.tracec_runname, args.omega)
     tracecb_df = read_result_df(args.base_path, args.tracecb_runname, args.omega)
     tracec_summary = summarize_gain(
@@ -215,6 +222,8 @@ def main():
     combined.to_csv(f"{output_prefix}_data.csv", index=False)
     print(f"Saved {output_prefix}.pdf")
     print(f"Saved {output_prefix}_data.csv")
+
+    return [f"{output_prefix}.pdf"]
 
 
 if __name__ == "__main__":

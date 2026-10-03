@@ -24,7 +24,7 @@ output_path = f"{save_path}/single_study_combined"
 os.makedirs(output_path, exist_ok=True)
 
 
-def pdf_to_image(pdf_path, dpi=300):
+def pdf_to_image(pdf_path, dpi=144):
     """Convert PDF to PIL Image"""
     pdf = pdfium.PdfDocument(pdf_path)
     page = pdf[0]
@@ -148,7 +148,7 @@ def combine_cor_density_figures():
 
     # Save as PDF
     output_file = f"{output_path}/f3cor_density_combined.pdf"
-    combined.save(output_file, "PDF", resolution=300)
+    combined.save(output_file, "PDF", resolution=144)
     print(f"Saved: {output_file}")
 
 

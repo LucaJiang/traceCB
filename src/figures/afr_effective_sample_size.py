@@ -1,4 +1,4 @@
-# plot f5 AFR+GTEx violin plot for effective sample size
+# plot f5 AFR+eQTLGen violin plot for effective sample size
 from figures.utils import *
 from figures.paths import AFR_STUDY_DIR, AFR_FIGURE_DIR
 from figures.effective_sample_size_violin import remove_outliers
@@ -7,7 +7,7 @@ from matplotlib.patches import Rectangle
 import os
 import warnings
 
-warnings.filterwarnings("ignore")
+warnings.filterwarnings("ignore", category=FutureWarning, module="upsetplot")
 
 study_path_main = str(AFR_STUDY_DIR)
 save_path = str(AFR_FIGURE_DIR)
@@ -18,7 +18,7 @@ TAR_SAMPLE_SIZE = 80
 
 def f5violin(summary_sign_df):
     """
-    Plot Fig. 5 violin plot to visualize the effective sample size for AFR+GTEx
+    Plot Fig. 5 violin plot to visualize the effective sample size for AFR+eQTLGen
     """
     # prepare data for plotting
     melt_df = (
@@ -135,8 +135,22 @@ def f5violin(summary_sign_df):
     print(f"Violin plot saved to {os.path.join(save_path, 'f5violin.pdf')}")
 
 
+
+def main(cohort="AFR_eQTLGen"):
+    """Regenerate the African effective-sample-size distribution and means."""
+    from figures.paths import check_cohort
+    check_cohort(cohort)
+    if cohort != "AFR_eQTLGen":
+        raise ValueError("This experiment is restricted to AFR_eQTLGen")
+    data, _ = load_all_summary(study_path_main)
+    data["NAME"] = data.QTDid.map(meta_data["id2name"])
+    means = data.groupby("NAME")[["TAR_CNEFF", "TAR_TNEFF"]].mean()
+    means.columns = ["traceC", "traceCB"]
+    means.index.name = "Auxiliary study"
+    means.loc["Average"] = means.mean()
+    means.to_csv(Path(save_path) / "effective_sample_size_means.csv")
+    f5violin(remove_outliers(data.copy()))
+    return {"figures": [Path(save_path) / "f5violin.pdf"], "table": means.round(2)}
+
 if __name__ == "__main__":
-    summary_sign_df, _ = load_all_summary(study_path_main)
-    summary_sign_df = remove_outliers(summary_sign_df)
-    summary_sign_df.loc[:, "NAME"] = summary_sign_df.QTDid.map(meta_data["id2name"])
-    f5violin(summary_sign_df)
+    main()

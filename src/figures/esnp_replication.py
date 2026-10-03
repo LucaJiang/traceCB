@@ -1373,7 +1373,30 @@ _esnp_replication_cache/: filtered, deduplicated replicate data for fast reruns.
     os.replace(temporary, path)
 
 
-def main() -> None:
+def main(*, summary_path=None, replicate=None, output_dir=None, cohort="EAS_eQTLGen"):
+    """Recompute a manuscript replication table, or run the full CLI analysis."""
+    if summary_path is not None:
+        from figures.paths import check_cohort
+        import pandas as pd
+        check_cohort(cohort)
+        if cohort != "EAS_eQTLGen" or replicate not in {"OASIS", "Wang et al.", "CIMA"}:
+            raise ValueError("These manuscript eSNP tables use EAS_eQTLGen")
+        key = {"OASIS": "hum0197", "Wang et al.": "hum0343", "CIMA": "CIMA"}[replicate]
+        data = pd.read_csv(summary_path)
+        data = data.loc[data.replicate.eq(key)].copy()
+        if len(data) != 30 or not data.pvalue_threshold.eq(1e-5).all():
+            raise ValueError("Expected 30 study-method rows at p < 10⁻⁵")
+        data["Concordance (%)"] = 100 * data.same_sign_count / data.sign_evaluable_intersection_count
+        table = data.rename(columns={"study_name":"Study", "cell_type":"Cell type", "method":"Method",
+            "replicate_rsid_mapped_esnp_count":"Replication matched", "my_esnp_count":"Discovery",
+            "esnp_intersection_count":"Overlapping", "sign_evaluable_intersection_count":"Sign evaluable",
+            "same_sign_count":"Sign concordant"})
+        columns = ["Study", "Cell type", "Method", "Replication matched", "Discovery", "Overlapping", "Sign evaluable", "Sign concordant", "Concordance (%)"]
+        table = table[columns]
+        destination = Path(output_dir)
+        destination.mkdir(parents=True, exist_ok=True)
+        table.to_csv(destination / f"esnp_{key}.csv", index=False)
+        return table.round({"Concordance (%)": 2})
     args = parse_args()
     if args.threshold <= 0 or args.threshold >= 1:
         raise ValueError("--threshold must be between 0 and 1")

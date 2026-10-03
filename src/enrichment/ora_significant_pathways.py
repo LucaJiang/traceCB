@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-import ora_utils as ou
+try:
+    from . import ora_utils as ou
+except ImportError:
+    import ora_utils as ou
 
 DEFAULT_OUT_DIR = ou.DEFAULT_RESULT_ROOT / "ora" / "significant_pathways"
 DEFAULT_GMT_PATHS = [
@@ -36,7 +39,23 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def main() -> None:
+def main(*, results_file=None, output_dir=None, cohort="EAS_eQTLGen"):
+    """Plot the manuscript ORA using the corrected, study-specific test results."""
+    if cohort != "EAS_eQTLGen":
+        raise ValueError("ORA is restricted to EAS_eQTLGen")
+    if results_file is not None:
+        import pandas as pd
+        frame = pd.read_csv(results_file, sep="\t")
+        frame = frame.loc[frame.query_group.eq("Correlation Significant")].copy()
+        if frame.QTDid.nunique() != 10:
+            raise ValueError("Expected all ten manuscript auxiliary studies")
+        destination = Path(output_dir)
+        destination.mkdir(parents=True, exist_ok=True)
+        frame.to_csv(destination / "correlation_ora.tsv", sep="\t", index=False)
+        outputs = ou.plot_ora_dotplots(frame, destination, .05, 4,
+            {("Correlation Significant",): "ORA of genes with significant trans-ancestry covariance"},
+            ["query_group"], "ora_significant")
+        return [path for path in outputs if path.suffix == ".pdf"]
     args = parse_args()
     out_dir = Path(args.out_dir)
     if args.clean:

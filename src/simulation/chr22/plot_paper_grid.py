@@ -19,7 +19,10 @@ import pandas as pd
 from seaborn.algorithms import bootstrap
 import seaborn as sns
 
-from plot_results import COLOR_MAP, METHOD_LABELS, METHOD_ORDER, METRIC_ORDER
+try:
+    from .plot_results import COLOR_MAP, METHOD_LABELS, METHOD_ORDER, METRIC_ORDER
+except ImportError:
+    from plot_results import COLOR_MAP, METHOD_LABELS, METHOD_ORDER, METRIC_ORDER
 
 KEYS = ["metric", "h2sq", "n2", "propt", "method"]
 MARKERS = dict(zip(METHOD_ORDER, ["o", "D", "D", "s", "s"]))
@@ -75,10 +78,11 @@ def plot(summary: pd.DataFrame, metric: str, output: Path) -> None:
             if metric.startswith("alpha"):
                 ax.axhline(0.05, color="#e63946", linestyle="--", linewidth=1.1, zorder=2)
                 ticks = [0, 0.05, 0.1, 0.2, 0.3, 0.4] if metric == "alpha_null" else [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
-                ax.set_yticks(ticks)
+                ax.set_yticks([tick for tick in ticks if ymin <= tick <= ymax])
             else:
                 ticks = [0.26, 0.28, 0.30, 0.32, 0.34, 0.36, 0.38] if metric == "power_shared" else [0.2, 0.25, 0.3, 0.35, 0.4]
-                ax.set_yticks(ticks)
+                from matplotlib.ticker import MaxNLocator
+                ax.yaxis.set_major_locator(MaxNLocator(nbins=5))
     handles = [Line2D([0], [0], color=COLOR_MAP[m], marker=MARKERS[m], linestyle="--", linewidth=1.6, label=METHOD_LABELS[m]) for m in methods]
     fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 1.0), ncol=len(methods), frameon=False, fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.92))
@@ -87,7 +91,7 @@ def plot(summary: pd.DataFrame, metric: str, output: Path) -> None:
     plt.close(fig)
 
 
-def main() -> None:
+def _archived_main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gene-points", required=True, type=Path)
     parser.add_argument("--reference-stats", required=True, type=Path)
@@ -107,6 +111,59 @@ def main() -> None:
     for metric in args.metrics:
         plot(summary, metric, args.out_dir)
         print(f"Saved {args.out_dir / (metric + '.pdf')}")
+
+
+def main(*, base_path=None, output_dir=None, metric="alpha_null"):
+    """Recompute the manuscript grid summaries from corrected gene-level fits."""
+    if base_path is None:
+        return _archived_main()
+    from . import plot_results as plots
+    base_path, output_dir = Path(base_path), Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    runs = sorted(base_path.glob("paper_h2_*/gene_summary.csv"))
+    if len(runs) != 16:
+        raise ValueError(f"Expected 16 completed manuscript settings, found {len(runs)}")
+    sns.set_theme(style="whitegrid", rc={"pdf.fonttype": 42})
+    if metric.startswith("egene_"):
+        architecture = metric.removeprefix("egene_")
+        cache = output_dir / "egene_counts.csv"
+        if cache.exists():
+            counts = pd.read_csv(cache, keep_default_na=False, na_values=["", "nan", "NaN"])
+        else:
+            counts = plots.load_egene_counts(base_path, [p.parent.name for p in runs], True, 1e-5, 250000)
+            counts.to_csv(cache, index=False)
+        if set(counts.architecture) != set(plots.ARCHITECTURE_ORDER):
+            raise ValueError("The eGene cache must retain all four architecture labels")
+        counts["h2sq"] = counts.run_dir.map(lambda name: plots.parse_setting_name(name.replace("paper_h2_", "paper_h2sq_"))["h2sq"])
+        counts.to_csv(cache, index=False)
+        args = plots.parse_args([])
+        args.errorbar = None
+        args.egene_ymax = None
+        path = output_dir / f"{metric}.pdf"
+        plots.plot_egene_grid(counts[counts.architecture.eq(architecture)], architecture, args, path)
+    else:
+        frames = []
+        for source in runs:
+            frame = pd.read_csv(source)
+            frame = frame[frame[metric].notna()].copy()
+            params = plots.parse_setting_name(source.parent.name.replace("paper_h2_", "paper_h2sq_"))
+            for key in ["h2sq", "n2", "propt"]:
+                frame[key] = params[key]
+            frame["metric"] = metric
+            frame["value"] = frame[metric]
+            frames.append(frame[KEYS + ["gene_id", "value"]])
+        points = pd.concat(frames, ignore_index=True)
+        if metric.startswith("power"):
+            points = points.loc[points.method.isin(METHOD_ORDER[:3])]
+        summary = summarize(points)
+        # Corrected values determine the limits; retain every confidence interval.
+        shown = summary if metric.startswith("alpha") else summary[summary.method.isin(METHOD_ORDER[:3])]
+        YLIMITS[metric] = (0, min(1, max(.06, shown.ci_high.max() * 1.1))) if metric.startswith("alpha") else (max(0, shown.ci_low.min()-.02), min(1, shown.ci_high.max()+.02))
+        summary.to_csv(output_dir / f"{metric}_statistics.csv", index=False)
+        plot(summary, metric, output_dir)
+        path = output_dir / f"{metric}.pdf"
+    plt.close("all")
+    return [path]
 
 
 if __name__ == "__main__":
