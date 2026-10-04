@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pandas as pd
+import numpy as np
 
 
 def argparser():
@@ -395,128 +396,94 @@ if __name__ == "__main__":
         raise
 
 
-def _draw_gene_track(ax, database, chromosome, start, end, highlight):
-    """Draw hg19 gene bodies and merged exons from the original Ensembl 75 asset."""
-    import sqlite3
-    from matplotlib.patches import Rectangle
-    with sqlite3.connect(f"file:{Path(database).resolve()}?mode=ro", uri=True) as connection:
-        genes = pd.read_sql_query(
-            "SELECT * FROM gene WHERE seq_name=? AND gene_seq_start<=? AND gene_seq_end>=?",
-            connection, params=(str(chromosome), int(end), int(start)))
-        genes = genes.loc[genes.gene_biotype.eq("protein_coding") | genes.gene_name.eq(highlight)]
-        lanes = []
-        for row in genes.sort_values("gene_seq_start").itertuples():
-            left, right = max(start, row.gene_seq_start), min(end, row.gene_seq_end)
-            lane = next((i for i, last in enumerate(lanes) if last < left-(end-start)*.035), len(lanes))
-            if lane == len(lanes):lanes.append(right)
-            else:lanes[lane] = right
-            color = "crimson" if row.gene_name == highlight else "#274477"
-            y = -lane
-            ax.hlines(y,left/1e6,right/1e6,color=color,lw=.8)
-            exons = pd.read_sql_query(
-                "SELECT DISTINCT exon_seq_start, exon_seq_end FROM exon JOIN tx2exon USING(exon_id) JOIN tx USING(tx_id) WHERE gene_id=?",
-                connection, params=(row.gene_id,))
-            for exon in exons.itertuples():
-                a,b=max(left,exon.exon_seq_start),min(right,exon.exon_seq_end)
-                if b>a:ax.add_patch(Rectangle((a/1e6,y-.12),(b-a)/1e6,.24,color=color))
-            arrow = "→" if row.seq_strand == 1 else "←"
-            ax.text((left+right)/2e6,y+.18,row.gene_name+arrow,ha="center",fontsize=7,color=color)
-    ax.set(ylim=(-max(1,len(lanes))+.35,.75),yticks=[],xlabel=f"Chromosome {chromosome} (Mb; GRCh37)")
-    ax.spines[["left","right","top"]].set_visible(False)
-
 
 from functools import lru_cache
 
 
 @lru_cache(maxsize=1)
-def _locus_gwas(path):
-    from scipy.stats import norm
-    frame = pd.read_csv(path,usecols=["SNP","POS","Z"])
-    frame["PVAL"] = 2*norm.sf(frame.Z.abs())
-    return frame
+def _locus_gwas_for_plot(path):
+    # Read immutable GWAS columns once per notebook kernel. Each original R
+    # invocation receives the same rows it would obtain after matching rsIDs.
+    return pd.read_csv(path, usecols=["SNP", "Z", "CHR", "POS"])
+
+
+def _pdf_genomic_axis(page):
+    """Recover the linear Mb axis from the original PDF's bottom tick labels."""
+    import re
+    words = [w for w in page.get_text("words")
+             if re.fullmatch(r"\d+\.\d+", w[4]) and float(w[4]) > 1]
+    bottom = max(w[1] for w in words)
+    ticks = [w for w in words if abs(w[1] - bottom) < 2]
+    if len(ticks) < 2:
+        raise ValueError("Cannot align original locus PDF genomic coordinates")
+    return np.polyfit([float(w[4]) for w in ticks],
+                      [(w[0] + w[2]) / 2 for w in ticks], 1)
 
 
 def main(*, gene, study=None, cohort="EAS_eQTLGen", result_root, data_root,
-         output_dir, gene_database, view="associations", include_tracks=False):
-    """Regenerate one manuscript locus from corrected eQTLs and offline LD.
-
-    The original R workflow's p-value floor, position window and per-track lead
-    variants are retained. ENCODE hg19 tracks and Ensembl 75 are reference data.
-    """
-    import numpy as np
-    import matplotlib.pyplot as plt
-    from matplotlib.colors import ListedColormap, BoundaryNorm
-    from matplotlib.lines import Line2D
-    from figures.paths import check_cohort
+         output_dir, gene_database=None, view="associations", include_tracks=False):
+    """Regenerate one paper locus using the original locuszoomr / track scripts."""
+    from figures.paths import check_cohort, run_original_r, METADATA_FILE
     from figures.utils import meta_data
     check_cohort(cohort)
     if cohort != "EAS_eQTLGen":
         raise ValueError("Manuscript locus plots use EAS_eQTLGen")
-    definitions = {"CTSW":("ENSG00000172543",11,200000),
-                   "KCNN4":("ENSG00000104783",19,200000),
-                   "MDFIC":("ENSG00000135272",7,500000)}
-    gene_id,chromosome,width = definitions[gene]
-    root,data_root,destination = map(Path,(result_root,data_root,output_dir))
-    destination.mkdir(parents=True,exist_ok=True)
-    if study is None:study="QTD000021"
+    definitions = {"CTSW": "ENSG00000172543", "KCNN4": "ENSG00000104783",
+                   "MDFIC": "ENSG00000135272"}
+    gene_id = definitions[gene]
+    study = study or "QTD000021"
+    root, data_root, destination = map(Path, (result_root, data_root, output_dir))
+    destination = destination / (f"{gene}_tracks" if view == "chromatin" else f"{gene}_{study}")
+    destination.mkdir(parents=True, exist_ok=True)
+    variables = {
+        "TRACECB_FIGURE_DIR": destination,
+        "TRACECB_FIGURE_METADATA": METADATA_FILE,
+        "TRACECB_LOCUS_EQTL_DIR": root / "results/downstream/locus_exports" / cohort,
+        "TRACECB_LOCUS_LD_DIR": root / "results/downstream/locus_ld" / cohort,
+        "TRACECB_LOCUS_GWAS": data_root / "traceCB/coloc/bcx/bcx_mon_GWAS.csv",
+        "TRACECB_LOCUS_TRACK_DIR": root / "cache/locuszoom",
+        "TRACECB_LOCUS_GENE": gene, "TRACECB_LOCUS_STUDY": study,
+    }
+    if view == "chromatin":
+        return run_original_r("locuszoom_tracks.R", output_dir=destination,
+            expected=[f"{gene}_H3K27ac.pdf"], variables=variables)
+    if view != "associations":
+        raise ValueError(view)
     eqtl_path = root / "results/downstream/locus_exports" / cohort / study / f"{gene_id}.csv"
-    eqtl = pd.read_csv(eqtl_path)
-    gwas = _locus_gwas(str(data_root / "traceCB/coloc/bcx/bcx_mon_GWAS.csv"))
-    data = eqtl.merge(gwas,left_on="RSID",right_on="SNP",how="inner").sort_values("POS")
-    if data.empty:raise ValueError(f"No GWAS/eQTL overlap for {gene}, {study}")
-    start,end = data.POS.min(),data.POS.max()
-    if end-start>width:
-        middle=(start+end)/2;start,end=middle-width/2,middle+width/2
-        data=data.loc[data.POS.between(start,end)].copy()
-    tracks_only = view == "chromatin"
-    if view not in {"associations","chromatin"}:raise ValueError(view)
-    track_rows = 5 if (include_tracks or tracks_only) else 0
-    association_rows = 0 if tracks_only else 4
-    nrows = association_rows+track_rows+1
-    heights = [1.35]*association_rows+[.65]*track_rows+[1.25]
-    fig,axes=plt.subplots(nrows,1,figsize=(9,sum(heights)+1.2),sharex=True,gridspec_kw={"height_ratios":heights})
-    if not tracks_only:
-        colors=["#9f9f9f","#4575b4","#4daf4a","#ffb347","#d73027"]
-        cmap=ListedColormap(colors);norm=BoundaryNorm([0,.2,.4,.6,.8,1.0001],5)
-        for ax,column,label in zip(axes[:4],["PVAL","TAR_SPVAL","TAR_CPVAL","TAR_TPVAL"],["GWAS","Original","traceC","traceCB"]):
-            ld_path=root / "results/downstream/locus_ld" / cohort / study / f"{gene_id}_{column}.csv"
-            ld=pd.read_csv(ld_path).set_index("RSID").r2
-            y=-np.log10(data[column].clip(lower=1e-40))
-            r2=data.RSID.map(ld)
-            ax.scatter(data.POS/1e6,y,c=r2.fillna(0),s=7,cmap=cmap,norm=norm,linewidths=0)
-            lead=data.loc[data[column].clip(lower=1e-40).idxmin()]
-            ax.scatter([lead.POS/1e6],[-np.log10(max(lead[column],1e-40))],marker="D",s=25,color="#8c248d",zorder=5)
-            ax.text(.99,.88,label,transform=ax.transAxes,ha="right",fontsize=10)
-            ax.set_ylabel("−log₁₀(p)",fontsize=9)
-            ax.set_ylim(0,max(1,float(y.max())*1.18))
-            ax.spines[["top","right"]].set_visible(False)
-        handles=[Line2D([],[],marker="o",linestyle="",color=c,label=l) for c,l in zip(colors,["0–0.2","0.2–0.4","0.4–0.6","0.6–0.8","0.8–1"])]
-        axes[0].legend(handles=handles,title="LD r²",loc="upper left",fontsize=7,ncol=5,title_fontsize=8)
-    if track_rows:
-        import pyBigWig
-        resources=[("B cells","B_ENCFF701BIL.bigWig","B_cells"),
-                   ("Monocytes","MON_ENCFF840HBF.bigWig","Monocytes"),
-                   ("NK cells","NK_ENCFF473CXT.bigWig","NK_cells"),
-                   ("CD4+ T cells","CD4_ENCFF357NOB.bigWig","CD4+T_cells"),
-                   ("CD8+ T cells","CD8_ENCFF455UVQ.bigWig","CD8+T_cells")]
-        for ax,(label,filename,cell) in zip(axes[association_rows:association_rows+5],resources):
-            with pyBigWig.open(str(root / "cache/locuszoom" / filename)) as bw:
-                intervals=bw.intervals(f"chr{chromosome}",int(start),int(end)) or []
-            if not intervals:raise ValueError(f"Empty chromatin track: {filename}")
-            x=np.array([[a,b] for a,b,_ in intervals],dtype=float).ravel()/1e6
-            y=np.repeat([v for _,_,v in intervals],2)
-            ax.fill_between(x,y,color=meta_data["celltype_colors"][cell],linewidth=.4)
-            ax.text(.01,.75,label,transform=ax.transAxes,fontsize=8)
-            ax.set_ylim(bottom=0);ax.tick_params(axis="y",labelsize=7)
-            ax.spines[["top","right"]].set_visible(False)
-        axes[association_rows+2].set_ylabel("H3K27ac −log₁₀(p)",fontsize=9)
-    _draw_gene_track(axes[-1],gene_database,chromosome,start,end,gene)
-    axes[-1].set_xlim(start/1e6,end/1e6)
-    label="ENCODE H3K27ac" if tracks_only else f"BCX monocyte count; {meta_data['id2name'][study]}"
-    fig.suptitle(f"{gene} — {label}",fontsize=12)
-    fig.tight_layout(rect=(0,0,1,.98))
-    tag=f"{gene}_H3K27ac" if tracks_only else f"{gene}_{study}"
-    path=destination/f"{tag}.pdf"
-    fig.savefig(path,bbox_inches="tight");plt.close(fig)
-    data.to_csv(destination/f"{tag}_associations.csv",index=False)
-    return [path]
+    rsids = pd.read_csv(eqtl_path, usecols=["RSID"]).RSID
+    gwas = _locus_gwas_for_plot(str(data_root / "traceCB/coloc/bcx/bcx_mon_GWAS.csv"))
+    subset = destination / "gwas_matched.csv"
+    gwas.loc[gwas.SNP.isin(rsids)].to_csv(subset, index=False)
+    variables["TRACECB_LOCUS_GWAS"] = subset
+    cell_type = meta_data["id2celltype"][study]
+    paths = run_original_r("manhattan_locuszoom.R", output_dir=destination,
+        expected=[f"{gene}_{cell_type}_{study}_{gene_id}_manhattan_LD.pdf"], variables=variables)
+    if include_tracks:
+        tracks = run_original_r("locuszoom_tracks.R", output_dir=destination,
+            expected=[f"{gene}_H3K27ac.pdf"], variables=variables)
+        # Assemble freshly generated vector panels; no association is redrawn.
+        # set_layers(4) reserves the bottom seventh for gene annotations, which
+        # are supplied by the original chromatin/annotation panel below instead.
+        import fitz
+        with fitz.open(paths[0]) as association, fitz.open(tracks[0]) as chromatin:
+            width = association[0].rect.width
+            upper = fitz.Rect(0, 0, width, association[0].rect.height * 6 / 7)
+            association_axis = _pdf_genomic_axis(association[0])
+            chromatin_axis = _pdf_genomic_axis(chromatin[0])
+            scale = association_axis[0] / chromatin_axis[0]
+            left = association_axis[1] - scale * chromatin_axis[1]
+            right = left + scale * chromatin[0].rect.width
+            offset = -min(0, left)
+            lower_height = chromatin[0].rect.height * scale
+            combined = fitz.open()
+            page = combined.new_page(width=max(width, right) + offset,
+                                     height=upper.height + lower_height)
+            page.show_pdf_page(fitz.Rect(offset, 0, offset + width, upper.height),
+                               association, 0, clip=upper)
+            page.show_pdf_page(fitz.Rect(left + offset, upper.height,
+                                        right + offset, page.rect.height), chromatin, 0)
+            output = destination / f"{gene}_{study}_with_H3K27ac.pdf"
+            combined.save(output)
+            combined.close()
+        return [output]
+    return paths

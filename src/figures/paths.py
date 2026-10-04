@@ -155,3 +155,40 @@ def check_cohort(cohort):
     actual = f"{POPULATION}_{TISSUE_SOURCE}"
     if cohort != actual or STUDY_DIR.name != cohort:
         raise ValueError(f"Requested {cohort}, configured {actual} at {STUDY_DIR}")
+
+
+def run_original_r(script, *, output_dir, expected, variables=None):
+    """Run an original manuscript R script and return only freshly made PDFs.
+
+    Rscript and private compatible libraries are configured by the caller via
+    TRACECB_RSCRIPT and R_LIBS. Logs and provenance stay with external outputs.
+    """
+    import hashlib
+    import json
+    import subprocess
+    import time
+    repo = Path(__file__).resolve().parents[2]
+    output_dir = Path(output_dir).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env.update({str(k): str(v) for k, v in (variables or {}).items()})
+    env["TRACECB_REPO_ROOT"] = str(repo)
+    source = repo / "src/figures" / script
+    command = [env.get("TRACECB_RSCRIPT", "Rscript"), "--vanilla", str(source)]
+    paths = [output_dir / name for name in expected]
+    before = {p: p.stat().st_mtime_ns if p.exists() else None for p in paths}
+    log = output_dir / (Path(script).stem + ".log")
+    started = time.time_ns()
+    with log.open("w") as stream:
+        result = subprocess.run(command, env=env, cwd=output_dir,
+                                stdout=stream, stderr=subprocess.STDOUT, check=False)
+    if result.returncode:
+        raise RuntimeError(f"Original R figure failed ({result.returncode}); see {log}")
+    for path in paths:
+        if not path.is_file() or path.stat().st_mtime_ns == before[path]:
+            raise RuntimeError(f"R script did not freshly generate {path}; see {log}")
+    evidence = dict(script=str(source), source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                    command=command, r_libraries=env.get("R_LIBS", ""), started_ns=started,
+                    artifacts=[str(p) for p in paths])
+    (output_dir / (Path(script).stem + ".json")).write_text(json.dumps(evidence, indent=2))
+    return paths

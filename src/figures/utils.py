@@ -294,26 +294,29 @@ def get_gtex_lookup_table():
 
 
 
-def display_outputs(paths, *, width=1100):
-    """Display each freshly generated figure once at a bounded notebook size."""
+def display_outputs(paths, *, width=1100, max_height=1800):
+    """Display every page once, with artifact/page evidence in saved outputs."""
     import io
     import pypdfium2 as pdfium
     from PIL import Image as PILImage
     from IPython.display import Image, display
     plt.close("all")
-    for path in paths:
-        path = Path(path)
+    for path in map(Path, paths):
+        def show(im, page, pages):
+            im = im.convert("RGB")
+            im.thumbnail((width, max_height if max_height is not None else im.height))
+            stream = io.BytesIO()
+            im.save(stream, format="PNG", optimize=True)
+            display(Image(data=stream.getvalue()), metadata={
+                "tracecb_artifact": str(path.resolve()), "tracecb_page": page,
+                "tracecb_pages": pages})
         if path.suffix.lower() == ".pdf":
             with pdfium.PdfDocument(path) as doc:
-                if len(doc) != 1:
-                    raise ValueError(f"Expected one scientific figure per output: {path}")
-                im = doc[0].render(scale=1.7).to_pil().convert("RGB")
+                for index in range(len(doc)):
+                    show(doc[index].render(scale=1.7).to_pil(), index + 1, len(doc))
         else:
-            im = PILImage.open(path).convert("RGB")
-        im.thumbnail((width, 1800))
-        stream = io.BytesIO()
-        im.save(stream, format="PNG", optimize=True)
-        display(Image(data=stream.getvalue()), metadata={"tracecb_artifact": str(path.resolve())})
+            with PILImage.open(path) as im:
+                show(im, 1, 1)
 
 
 def load_all_summary(study_path_main=study_path_main):

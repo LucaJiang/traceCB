@@ -61,6 +61,8 @@ plot_locuszoom <- function(gene_names, gene_infos, chrs, start_positions, end_po
   for (i in 1:length(regions)) {
     region <- GRanges(regions[i])
     gene_name <- gene_names[i]
+    selected_gene <- Sys.getenv("TRACECB_LOCUS_GENE", "")
+    if (nzchar(selected_gene) && gene_name != selected_gene) next
     gene_info <- gene_infos[i]
     ### --------------------------
     ### Part 1: Signal Peak Plot
@@ -156,6 +158,19 @@ plot_locuszoom <- function(gene_names, gene_infos, chrs, start_positions, end_po
           unit = "pt"
         )
       )
+    # The two supplementary H3K27ac panels include the numerical signal axis.
+    if (gene_name %in% c("KCNN4", "MDFIC")) {
+      signal_breaks <- if (gene_name == "KCNN4") c(0, 150, 300) else c(0, 60, 120)
+      signal_plot <- signal_plot +
+        scale_y_continuous(name = NULL, position = "right", breaks = signal_breaks,
+                          limits = c(0, max(signal_breaks, plot_data$signal)),
+                          sec.axis = dup_axis(breaks = NULL,
+                            name = expression("H3K27ac Signal: " * -log[10](P)))) +
+        theme(axis.text.y = element_text(size = 9),
+              axis.ticks.y = element_line(linewidth = 0.3),
+              axis.title.y.left = element_text(size = 10),
+              axis.title.y.right = element_blank())
+    }
     print(signal_plot)
     ggsave(
       paste0(save.path, "/", gene_name, "_H3K27ac_signal.pdf"),
@@ -190,13 +205,20 @@ plot_locuszoom <- function(gene_names, gene_infos, chrs, start_positions, end_po
         plot.margin = margin(t = 0, r = 5, b = 2, l = 5, unit = "pt") # Reduce top margin
       )
 
-    # # Combine signal peak plot and gene structure plot
-    # combined_plot <- grid.arrange(
-    #   signal_plot,
-    #   track,
-    #   ncol = 1,
-    #   heights = c(4, 0.8)  # Reduce the height of the second plot from 1 to 0.8
-    # )
+    # Assemble the original signal and annotation panels in manuscript order.
+    genomic_limits <- c(start_positions[i] - window_size,
+                        end_positions[i] + window_size) / 1e6
+    signal_plot <- signal_plot +
+      coord_cartesian(xlim = genomic_limits)
+    track <- track + coord_cartesian(xlim = genomic_limits)
+    combined_plot <- cowplot::plot_grid(
+      signal_plot, track, ncol = 1, rel_heights = c(4, 2),
+      align = "v", axis = "lr"
+    )
+    ggsave(
+      paste0(save.path, "/", gene_name, "_H3K27ac.pdf"),
+      plot = combined_plot, width = 10, height = 6, device = "pdf"
+    )
 
     # Save plot
     ggsave(

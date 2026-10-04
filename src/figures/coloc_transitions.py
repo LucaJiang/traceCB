@@ -698,107 +698,39 @@ def _cli_main():
     )
 
 
-def _ternary_axes(ax):
-    import numpy as np
-    from matplotlib.patches import Polygon
-    height = np.sqrt(3) / 2
-    vertices = np.array([[0, 0], [1, 0], [.5, height]])
-    ax.add_patch(Polygon(vertices, fill=False, edgecolor="0.35", lw=.8))
-    for value in [.2, .4, .6, .8]:
-        ax.plot([value/2, 1-value/2], [value*height]*2, color=".9", lw=.5)
-        ax.text(value/2-.018, value*height, f"{int(100*value)}", fontsize=6, ha="right")
-    ax.plot([.35, .65], [.7*height]*2, "--", color="#45945d", lw=.8)
-    ax.plot([.7, .85], [0, .3*height], "--", color="#668bcc", lw=.8)
-    ax.text(.5, height+.045, "Coloc: P4 (%)", ha="center", fontsize=9)
-    ax.text(-.02, -.05, "Undetermined", ha="left", fontsize=8)
-    ax.text(1.02, -.05, "Independent: P3 (%)", ha="right", fontsize=8)
-    ax.set(xlim=(-.08,1.08), ylim=(-.09,height+.10), aspect="equal")
-    ax.axis("off")
-    return height
-
 
 def main(cohort=None, *, prefix=None, view="transitions", cell_type=None, highlight_gene=None):
-    """Plot the paper's posterior transitions, ternary distributions or key."""
+    """Generate original manuscript Sankey or R/ggtern posterior panels."""
     if cohort is None and prefix is None:
         return _cli_main()
-    from figures.paths import check_cohort
-    from figures.utils import meta_data
-    import numpy as np
-    from scipy.stats import gaussian_kde
-    from matplotlib.patches import Polygon
+    from figures.paths import check_cohort, run_original_r
     check_cohort(cohort)
     if cohort != "EAS_eQTLGen":
         raise ValueError("Manuscript colocalization panels use EAS_eQTLGen")
     destination = Path(COLOC_FIGURE_DIR)
     destination.mkdir(parents=True, exist_ok=True)
-    if view == "schematic":
-        fig, ax = plt.subplots(figsize=(5,4))
-        height = _ternary_axes(ax)
-        ax.add_patch(Polygon([[.35,.7*height],[.65,.7*height],[.5,height]], color="#87c990", alpha=.6))
-        ax.add_patch(Polygon([[.7,0],[1,0],[.85,.3*height]], color="#91b2ed", alpha=.6))
-        ax.text(.5,.79*height,"P4 > 70%", ha="center", fontsize=9)
-        ax.text(.82,.06*height,"P3 > 70%", ha="center", fontsize=8)
-        ax.text(.4,.33*height,"Undetermined", ha="center", fontsize=10)
-        path = destination / "ternary_key.pdf"
-        fig.savefig(path, bbox_inches="tight"); plt.close(fig)
-        return [path]
-    if prefix not in {"bcx", "bbj", "bcx_mon"}:
-        raise ValueError("Select bcx, bbj or bcx_mon")
-    data = load_coloc_data(Path(COLOC_DIR), prefix)
-    data["Cell type"] = data.QTDid.map(meta_data["id2celltype"])
-    if cell_type is not None:
-        data = data.loc[data["Cell type"].eq(cell_type)].copy()
     if view == "transitions":
+        if prefix not in {"bcx", "bbj"}:
+            raise ValueError("Select bcx or bbj")
+        data = load_coloc_data(Path(COLOC_DIR), prefix)
         plot_sankey(data, destination, prefix, .7, write_html=False)
         return [destination / f"{prefix}_sankey_by_category.pdf"]
-    if view != "ternary":
-        raise ValueError(f"Unknown posterior view: {view}")
-    # This is the selection used in the original ternary plotting scripts.
-    keep = ((data.pp_h3_traceC-data.pp_h3_original > .01) |
-            (data.p_traceC-data.p_original > .01))
-    data = data.loc[keep].copy()
-    if data.empty:
-        raise ValueError("No loci meet the manuscript ternary selection")
-    fig, axes = plt.subplots(1,3,figsize=(12,4.1))
-    for ax, method, column in zip(axes,["Original","traceC","traceCB"],["original","traceC","traceCB"]):
-        height = _ternary_axes(ax)
-        h4 = data[f"p_{column}"].to_numpy()
-        h3 = data[f"pp_h3_{column}"].to_numpy()
-        if np.any(h4+h3 > 1+1e-8):
-            raise ValueError("Invalid posterior probabilities")
-        xy = np.vstack([h3+.5*h4, height*h4])
-        if len(data)>5 and np.linalg.matrix_rank(np.cov(xy))==2:
-            gx,gy = np.meshgrid(np.linspace(0,1,90),np.linspace(0,height,80))
-            values = gaussian_kde(xy)(np.vstack([gx.ravel(),gy.ravel()])).reshape(gx.shape)
-            values[(gx<gy/(2*height)) | (gx>1-gy/(2*height))] = np.nan
-            ax.contourf(gx,gy,values,levels=5,cmap="Blues",alpha=.20)
-        if cell_type is not None:
-            for index, study in enumerate(sorted(data.QTDid.unique())):
-                mask = data.QTDid.eq(study).to_numpy()
-                ax.scatter(*xy[:,mask], s=18, color=f"C{index}", marker=["o", "s", "^"][index % 3],
-                           label=meta_data["id2name"][study], alpha=.65, linewidths=0)
+    if view == "schematic":
+        script, name = "ternary_illustration.R", "ternary_illustration.pdf"
+    elif view == "ternary" and prefix in {"bbj", "bcx"} and cell_type is None:
+        script, name = f"ternary_{prefix}.R", f"{prefix}_coloc_ternary.pdf"
+    elif view == "ternary" and prefix == "bcx_mon":
+        if cell_type == "Monocytes" and highlight_gene == "CTSW":
+            script, name = "ternary_monocyte_specific.R", "Monocytes_bcx_mon_coloc_ternary.pdf"
+        elif cell_type is None and highlight_gene is None:
+            script, name = "ternary_monocyte_all.R", "bcx_moncount_coloc_ternary.pdf"
         else:
-            for cell, color in meta_data["celltype_colors"].items():
-                mask = data["Cell type"].eq(cell).to_numpy()
-                if mask.any():ax.scatter(*xy[:,mask],s=12,color=color,label=cell.replace("_"," "),alpha=.65,linewidths=0)
-        if highlight_gene is not None:
-            from figures.paths import COLOC_GENES
-            names = pd.read_csv(COLOC_GENES, sep="\t", header=None).iloc[:, 8].str.rsplit("_", n=1, expand=True)
-            lookup = dict(zip(names[0], names[1]))
-            gene_id = highlight_gene if highlight_gene.startswith("ENSG") else lookup[highlight_gene]
-            mask = data.gene.eq(gene_id).to_numpy()
-            if not mask.any():raise ValueError(f"Highlighted gene {highlight_gene} is absent from selected loci")
-            ax.scatter(*xy[:,mask],s=100,facecolors="none",edgecolors="crimson",linewidths=1.2,label=highlight_gene)
-        ax.set_title(method, pad=20)
-    handles,labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles,labels,loc="lower center",ncol=6,frameon=False,fontsize=8)
-    fig.suptitle(f"{prefix}: {len(data):,} gene–trait–study combinations",y=1.02)
-    fig.tight_layout(rect=(0,.05,1,1))
-    tag = prefix + ("_"+cell_type if cell_type else "")
-    path = destination / f"{tag}_ternary.pdf"
-    fig.savefig(path,bbox_inches="tight");plt.close(fig)
-    data.to_csv(destination / f"{tag}_ternary_data.csv",index=False)
-    return [path]
+            raise ValueError("The original monocyte highlight is CTSW in Monocytes")
+    else:
+        raise ValueError(f"Unsupported original posterior panel: {view}, {prefix}")
+    return run_original_r(script, output_dir=destination, expected=[name], variables={
+        "TRACECB_FIGURE_DIR": destination, "TRACECB_COLOC_FIGURE_DIR": destination,
+        "TRACECB_COLOC_DIR": COLOC_DIR, "TRACECB_FIGURE_METADATA": METADATA_FILE})
 
 
 if __name__ == "__main__":

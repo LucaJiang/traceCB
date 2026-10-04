@@ -1,4 +1,4 @@
-"""Redraw the archived 16-setting chr22 paper grid as mean/CI line plots.
+"""Draw the 16-setting chr22 paper grid with gene points and mean/CI bars.
 
 The current chr22 scenario runs use a different design. This entry point reads
 the recovered, gene-level paper grid explicitly rather than mixing the runs.
@@ -13,7 +13,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D
 import numpy as np
 import pandas as pd
 from seaborn.algorithms import bootstrap
@@ -25,7 +24,6 @@ except ImportError:
     from plot_results import COLOR_MAP, METHOD_LABELS, METHOD_ORDER, METRIC_ORDER
 
 KEYS = ["metric", "h2sq", "n2", "propt", "method"]
-MARKERS = dict(zip(METHOD_ORDER, ["o", "D", "D", "s", "s"]))
 PROPORTIONS = [0.01, 0.3, 0.6, 0.9]
 YLIMITS = {
     "alpha_null": (0.0, 0.45),
@@ -48,7 +46,7 @@ def summarize(points: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def plot(summary: pd.DataFrame, metric: str, output: Path) -> None:
+def plot(summary: pd.DataFrame, metric: str, output: Path, points=None) -> None:
     data = summary[summary.metric.eq(metric)]
     methods = METHOD_ORDER if metric.startswith("alpha") else METHOD_ORDER[:3]
     expected = pd.MultiIndex.from_product([[0.1, 0.2], [100, 400], PROPORTIONS, methods], names=KEYS[1:])
@@ -60,7 +58,8 @@ def plot(summary: pd.DataFrame, metric: str, output: Path) -> None:
     if clipped:
         print(f"Note: {metric}: {clipped} confidence intervals extend beyond the requested y-axis range {ymin}–{ymax}; statistics are unchanged.")
     fig, axes = plt.subplots(2, 2, figsize=(8.8, 6.0), sharey=True)
-    offsets = np.linspace(-0.16, 0.16, len(methods))
+    bar_width = 0.8 / len(methods)
+    offsets = (np.arange(len(methods)) - (len(methods)-1)/2) * bar_width
     for row, h2sq in enumerate([0.1, 0.2]):
         for col, n2 in enumerate([100, 400]):
             ax = axes[row, col]
@@ -68,7 +67,19 @@ def plot(summary: pd.DataFrame, metric: str, output: Path) -> None:
             for method, offset in zip(methods, offsets):
                 group = facet[facet.method.eq(method)].set_index("propt").loc[PROPORTIONS]
                 mean = group["mean"].to_numpy()
-                ax.errorbar(np.arange(4) + offset, mean, yerr=np.array([mean - group.ci_low, group.ci_high - mean]), color=COLOR_MAP[method], marker=MARKERS[method], linestyle="--", linewidth=1.6, markersize=5, capsize=2.5, elinewidth=1.1, zorder=3)
+                centers = np.arange(4) + offset
+                ax.bar(centers, mean, width=bar_width * .88,
+                       color=COLOR_MAP[method], edgecolor="#333333", linewidth=.5,
+                       yerr=np.array([mean-group.ci_low, group.ci_high-mean]),
+                       capsize=2.5, error_kw={"elinewidth":1.1}, zorder=3)
+                if points is not None:
+                    rng = np.random.default_rng(20260430)
+                    for xpos, proportion in zip(centers, PROPORTIONS):
+                        values = points.loc[points.metric.eq(metric) & points.h2sq.eq(h2sq)
+                            & points.n2.eq(n2) & points.method.eq(method)
+                            & points.propt.eq(proportion)].sort_values("gene_id").value.to_numpy()
+                        ax.scatter(xpos + rng.uniform(-bar_width*.35, bar_width*.35, len(values)),
+                                   values, color="0.45", alpha=.15, s=2, linewidths=0, zorder=4)
             ax.set_title(rf"$h_2^2 = {h2sq:g},\ N_2 = {n2}$", fontsize=12)
             ax.set_xticks(range(4), [f"{p:g}" for p in PROPORTIONS])
             ax.set_xlim(-0.4, 3.4)
@@ -77,13 +88,15 @@ def plot(summary: pd.DataFrame, metric: str, output: Path) -> None:
             ax.set_ylabel(("Type I error" if metric.startswith("alpha") else "Power") if col == 0 else "")
             if metric.startswith("alpha"):
                 ax.axhline(0.05, color="#e63946", linestyle="--", linewidth=1.1, zorder=2)
-                ticks = [0, 0.05, 0.1, 0.2, 0.3, 0.4] if metric == "alpha_null" else [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
+                ticks = [0, 0.05, 0.1, 0.2, 0.3, 0.4] if metric == "alpha_null" else [0, 0.05, 0.2, 0.4, 0.6, 0.8, 1.0]
                 ax.set_yticks([tick for tick in ticks if ymin <= tick <= ymax])
             else:
                 ticks = [0.26, 0.28, 0.30, 0.32, 0.34, 0.36, 0.38] if metric == "power_shared" else [0.2, 0.25, 0.3, 0.35, 0.4]
                 from matplotlib.ticker import MaxNLocator
                 ax.yaxis.set_major_locator(MaxNLocator(nbins=5))
-    handles = [Line2D([0], [0], color=COLOR_MAP[m], marker=MARKERS[m], linestyle="--", linewidth=1.6, label=METHOD_LABELS[m]) for m in methods]
+    from matplotlib.patches import Patch
+    handles = [Patch(facecolor=COLOR_MAP[m], edgecolor="#333333", linewidth=.5,
+                     label=METHOD_LABELS[m]) for m in methods]
     fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 1.0), ncol=len(methods), frameon=False, fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.92))
     output.mkdir(parents=True, exist_ok=True)
@@ -140,7 +153,10 @@ def main(*, base_path=None, output_dir=None, metric="alpha_null"):
         args.errorbar = None
         args.egene_ymax = None
         path = output_dir / f"{metric}.pdf"
-        plots.plot_egene_grid(counts[counts.architecture.eq(architecture)], architecture, args, path)
+        selected = counts[counts.architecture.eq(architecture)]
+        if architecture in plots.POWER_ARCHITECTURES:
+            selected = selected[~selected.method.isin(plots.RE2_METHODS)]
+        plots.plot_egene_grid(selected, architecture, args, path)
     else:
         frames = []
         for source in runs:
@@ -156,11 +172,12 @@ def main(*, base_path=None, output_dir=None, metric="alpha_null"):
         if metric.startswith("power"):
             points = points.loc[points.method.isin(METHOD_ORDER[:3])]
         summary = summarize(points)
-        # Corrected values determine the limits; retain every confidence interval.
-        shown = summary if metric.startswith("alpha") else summary[summary.method.isin(METHOD_ORDER[:3])]
-        YLIMITS[metric] = (0, min(1, max(.06, shown.ci_high.max() * 1.1))) if metric.startswith("alpha") else (max(0, shown.ci_low.min()-.02), min(1, shown.ci_high.max()+.02))
+        # The paper shows the individual genes as well as mean/CI bars.
+        # Keep the proportion axis and every observed gene visible.
+        YLIMITS[metric] = (0, max(.45, points.value.max()*1.02)) if metric == "alpha_null" else (0, 1.02)
+        points.to_csv(output_dir / f"{metric}_gene_points.csv", index=False)
         summary.to_csv(output_dir / f"{metric}_statistics.csv", index=False)
-        plot(summary, metric, output_dir)
+        plot(summary, metric, output_dir, points=points)
         path = output_dir / f"{metric}.pdf"
     plt.close("all")
     return [path]

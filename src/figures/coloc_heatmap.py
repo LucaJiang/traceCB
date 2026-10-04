@@ -1,7 +1,7 @@
 from figures.utils import *
 from figures.paths import COLOC_GENES, COLOC_DIR, COLOC_REPLICATION, COLOC_FIGURE_DIR, TISSUE_SOURCE
 import matplotlib.colors as mcolors
-from matplotlib.patches import Rectangle
+from matplotlib.patches import Rectangle, FancyBboxPatch
 from matplotlib.legend_handler import HandlerPatch
 from matplotlib.patches import Patch
 from matplotlib.lines import Line2D
@@ -378,6 +378,14 @@ def _generate():
     )
     # y label move left
     ax.tick_params(axis="y", pad=13)
+    # The manuscript highlights the CTSW row, including its label and study cells.
+    if "CTSW" in sorted_genes:
+        row = list(sorted_genes).index("CTSW")
+        ax.add_patch(FancyBboxPatch(
+            (-1.75, row + 0.08), num_qtds + 1.72, 0.84,
+            boxstyle="round,pad=0.04,rounding_size=0.12", fill=False,
+            edgecolor="red", linewidth=2, clip_on=False, zorder=10,
+        ))
     # Make y tick labels italic
     ax.set_yticklabels(ax.get_yticklabels(), fontstyle="italic")
     plt.tight_layout()

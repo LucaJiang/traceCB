@@ -208,8 +208,13 @@ plot_manhattan_locuszoom <- function(gene_id, qtdid, chromosome, gene_name, max_
       legend_pos <- NULL
     }
 
+    # Keep a lead-SNP label inside the page when the lead is near its right edge.
+    lead_pos <- plot_data$pos[which.min(plot_data$p)]
+    plot_range <- loc$xrange
+    label_offset <- if (lead_pos > plot_range[1] + 0.85 * diff(plot_range)) -4 else 4
     scatter_plot(loc,
       labels = "index",
+      label_x = label_offset,
       xticks = FALSE,
       legend_pos = legend_pos,
     )
@@ -447,6 +452,10 @@ for (gene_info in plot_gene_info) {
   qtdid <- gene_info[2]
   chromosome <- as.numeric(gene_info[3])
   gene_name <- gene_info[4]
+  selected_gene <- Sys.getenv("TRACECB_LOCUS_GENE", "")
+  selected_study <- Sys.getenv("TRACECB_LOCUS_STUDY", "")
+  if (nzchar(selected_gene) && gene_name != selected_gene) next
+  if (nzchar(selected_study) && qtdid != selected_study) next
 
   # Get max_range from the dictionary
   max_range <- gene_max_range[[gene_name]]
