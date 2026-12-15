@@ -1,6 +1,7 @@
 # Figure 1, 4: compact colocalization schematic.
-# Run from the repository root:
-#   Rscript ternary_illustration_revised.R
+# Writes ternary_illustration.pdf to TRACECB_FIGURE_DIR (notebook 06 via
+# figures.coloc_transitions), or to results/figures when run directly:
+#   Rscript src/figures/ternary_illustration.R
 #
 # Scientific content is unchanged:
 #   original T = P3 (left vertex; Independent)
@@ -31,8 +32,8 @@ AXIS_PT   <- 4.2          # ~3/4 of previous size; P3 / P4 / 1 - P3 - P4
 TICK_PT   <- 4.0          # ~3/4 of previous size; threshold labels
 
 THRESHOLD <- 0.7          # Scientific parameter: unchanged from the original.
-OUTPUT_DIR <- "results/figures"
-OUTPUT_STEM <- "ternary_illustration_fig1"  # Does not overwrite the old PDF.
+OUTPUT_DIR <- Sys.getenv("TRACECB_FIGURE_DIR", "results/figures")
+OUTPUT_STEM <- "ternary_illustration"
 SAVE_ACTUAL_SIZE_PDF <- FALSE               # Do not write the actual-size proof PDF.
 SAVE_PNG <- FALSE                          # Do not write PNG preview.
 # -----------------------------------------------------------------------
