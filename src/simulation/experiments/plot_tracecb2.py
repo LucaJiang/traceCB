@@ -245,6 +245,12 @@ def plot(
         markers=[MARKERS[m] for m in METHODS],
         palette=COLORS,
     )
+    # auto_ylim uses panel means; widen any automatic bound to the drawn 95% CIs.
+    drawn_low, drawn_high = g.axes.flat[0].get_ylim()
+    if ymin is None:
+        y0 = max(0.0, min(y0, drawn_low))
+    if ymax is None:
+        y1 = min(1.0, max(y1, drawn_high))
     for ax in g.axes.flatten():
         ax.set_ylim(y0, y1)
         ax.set_ylabel(y_label)

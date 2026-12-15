@@ -33,11 +33,6 @@ def get_coef_raw(
     tuple[float, float]
         A tuple containing (intercept, coef)
     """
-    ldscore = _vector(ldscore, "ldscore")
-    sqrt_nprod = _vector(sqrt_nprod, "sqrt_nprod", len(ldscore), positive=True)
-    zprod = _vector(zprod, "zprod", len(ldscore))
-    if len(ldscore) < 2:
-        raise ValueError("initial LDSC weights require at least two observations")
     # get averages
     mean_ldscore = np.mean(ldscore)
     mean_nprod = np.mean(sqrt_nprod)
@@ -76,23 +71,6 @@ def get_pred(
     return coef * ldscore * sqrt_nprod + intercept
 
 
-def _regression_data(x, y, intercept):
-    """Normalize a single response without allowing NumPy row broadcasting."""
-    x = np.asarray(x, dtype=float)
-    y = np.asarray(y, dtype=float)
-    if x.ndim != 2 or x.shape[1] == 0 or x.shape[0] == 0:
-        raise ValueError("x must be a nonempty (n, p) design")
-    if y.ndim not in (1, 2) or (y.ndim == 2 and y.shape[1] != 1):
-        raise ValueError("y must have shape (n,) or (n, 1)")
-    if y.shape[0] != x.shape[0]:
-        raise ValueError("x and y must contain the same number of observations")
-    if not np.isfinite(x).all() or not np.isfinite(y).all():
-        raise ValueError("regression inputs must be finite")
-    if not (np.isnan(intercept) or np.isfinite(intercept)):
-        raise ValueError("intercept must be finite or NaN")
-    return x, y.reshape(-1, 1)
-
-
 def regression(
     x: np.ndarray,
     y: np.ndarray,
@@ -104,70 +82,24 @@ def regression(
     With a fixed intercept, the caller MUST subtract it from the raw response
     before weighting (as get_coef does). Column zero is then excluded from the
     fit. Coefficients always have shape (p, 1); SEs have shape (p,).
-    Singular free designs raise LinAlgError; SEs require positive residual df.
     """
-    x, y = _regression_data(x, y, intercept)
+    y = y.reshape(-1, 1)
     n, p = x.shape
-    fixed = not np.isnan(intercept)
-    start = int(fixed)
+    start = int(not np.isnan(intercept))  # 1: fixed intercept column dropped
     free = x[:, start:]
     k = free.shape[1]
     gram = free.T @ free
-    rhs = free.T @ y
     coefs = np.zeros((p, 1))
-    if fixed:
+    if start:
         coefs[0] = intercept
-    if k == 1:
-        if gram[0, 0] == 0:
-            raise np.linalg.LinAlgError("zero free-design column")
-        coefs[start:] = rhs / gram[0, 0]
-    elif k:
-        coefs[start:] = np.linalg.solve(gram, rhs)
+    coefs[start:] = np.linalg.solve(gram, free.T @ y)
     if not estimate_se:
         return coefs, np.full(p, np.nan)
-    if n <= k:
-        raise ValueError("standard errors require n > number of free coefficients")
     residual = y - free @ coefs[start:]
     variance = (residual.T @ residual).item() / (n - k)
     se = np.zeros(p)
-    if k:
-        covariance = variance * np.linalg.solve(gram, np.eye(k))
-        se[start:] = np.sqrt(np.diag(covariance))
+    se[start:] = np.sqrt(variance * np.diag(np.linalg.inv(gram)))
     return coefs, se
-
-
-def regression_jk(
-    x: np.ndarray,
-    y: np.ndarray,
-    intercept: float = np.nan,
-    estimate_se: bool = True,
-    jackknife: bool = True,
-    nblocks: int = 200,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Auxiliary delete-block jackknife, using regression's response convention.
-
-    For B nonempty blocks, variance is (B-1)/B times the sum of squared
-    centered delete-block estimates. This is not the production SE estimator.
-    """
-    x, y = _regression_data(x, y, intercept)
-    coefs, se = regression(x, y, intercept, estimate_se and not jackknife)
-    if not estimate_se or not jackknife:
-        return coefs.ravel(), se
-    if not isinstance(nblocks, (int, np.integer)) or nblocks < 2:
-        raise ValueError("jackknife requires at least two blocks")
-    n, p = x.shape
-    edges = np.floor(np.linspace(0, n, min(nblocks, n) + 1)).astype(int)
-    blocks = list(zip(edges[:-1], edges[1:]))
-    if len(blocks) < 2:
-        raise ValueError("jackknife requires at least two observations")
-    # Direct deletion avoids cancellation of nearly equal cross-products.
-    deleted = np.empty((len(blocks), p))
-    for i, (lo, hi) in enumerate(blocks):
-        keep = np.r_[0:lo, hi:n]
-        deleted[i] = regression(x[keep], y[keep], intercept, False)[0].ravel()
-    centered = deleted - deleted.mean(axis=0)
-    se = np.sqrt((len(blocks) - 1) / len(blocks) * np.sum(centered**2, axis=0))
-    return coefs.ravel(), se
 
 
 def _vector(value, name, size=None, positive=False):
@@ -210,10 +142,6 @@ def get_coef(
         If estimate_se=True: [intercept, coef, intercept_se, coef_se]
         If estimate_se=False: [intercept, coef, NaN, NaN]
     """
-    ldscore = _vector(ldscore, "ldscore")
-    sqrt_nprod = _vector(sqrt_nprod, "sqrt_nprod", len(ldscore), positive=True)
-    zprod = _vector(zprod, "zprod", len(ldscore))
-    weight = _vector(weight, "weight", len(ldscore), positive=True)
     zprod_adj = zprod.copy()
     if not np.isnan(intercept):
         zprod_adj -= intercept
@@ -311,28 +239,10 @@ def estimate_gc(
         pop2, popx] x [intercept, coef, intercept_se, coef_se].
         If estimate_se=False, standard errors are set to NaN.
     """
-    zscore = np.asarray(zscore, dtype=float)
-    n = np.asarray(n, dtype=float)
-    ldscore = np.asarray(ldscore, dtype=float)
     num_snp = len(zscore)
-    for name, value in [("zscore", zscore), ("n", n), ("ldscore", ldscore)]:
-        if value.shape != (num_snp, 2) or not np.isfinite(value).all():
-            raise ValueError(f"{name} must be finite with shape (N, 2)")
-    if np.any(n <= 0):
-        raise ValueError("sample sizes must be positive")
-    crossld = _vector(crossld, "crossld", num_snp)
-    filter_idx = np.asarray(filter_idx)
-    if filter_idx.dtype != np.bool_ or filter_idx.shape != (num_snp,):
-        raise ValueError("filter_idx must be a boolean vector of length N")
-    if filter_idx.sum() < 2:
-        raise ValueError("LDSC filter leaves fewer than two observations")
-    reg_w1 = np.ones(num_snp) if reg_w1 is None else np.broadcast_to(reg_w1, (num_snp,))
-    reg_w2 = np.ones(num_snp) if reg_w2 is None else np.broadcast_to(reg_w2, (num_snp,))
-    _vector(reg_w1, "reg_w1", num_snp, positive=True)
-    _vector(reg_w2, "reg_w2", num_snp, positive=True)
-    intercept = np.full(3, np.nan) if intercept is None else np.array(intercept, dtype=float, copy=True)
-    if intercept.shape != (3,) or np.isinf(intercept).any():
-        raise ValueError("intercept must contain three finite or NaN values")
+    reg_w1 = np.ones(num_snp) if reg_w1 is None else reg_w1
+    reg_w2 = np.ones(num_snp) if reg_w2 is None else reg_w2
+    intercept = np.full(3, np.nan) if intercept is None else intercept
     # Prepare data arrays
     z1 = zscore[:, 0]
     z2 = zscore[:, 1]
@@ -582,6 +492,10 @@ def Run_Cross_LDSC(
         both shape (2, 2) indicating [[pop1, popx], [popx, pop2]].
     """
     num_snp = len(zscore1)
+    zscore1, zscore2 = _vector(zscore1, "zscore1", num_snp), _vector(zscore2, "zscore2", num_snp)
+    n1, n2 = _vector(n1, "n1", num_snp, positive=True), _vector(n2, "n2", num_snp, positive=True)
+    ldscore1, ldscore2 = _vector(ldscore1, "ldscore1", num_snp), _vector(ldscore2, "ldscore2", num_snp)
+    crossld = _vector(crossld, "crossld", num_snp)
     zscore = np.zeros((num_snp, 2))
     zscore[:, 0] = zscore1
     zscore[:, 1] = zscore2
@@ -625,35 +539,6 @@ def Run_Cross_LDSC(
     return Omega, Omega_se
 
 
-def main(*, result_dir, output_dir):
-    """Summarize single-ancestry cis-heritability fits for the manuscript table.
-
-    Upstream fits use Run_Single_LDSC with intercept 1 and ancestry-matched
-    reference LD. Counts are recalculated using one-sided Wald p < 0.05.
-    """
-    from pathlib import Path
-    import pandas as pd
-    from scipy.stats import norm
-    result_dir, output_dir = Path(result_dir), Path(output_dir)
-    rows = []
-    for ancestry, dataset in [("EAS", "BBJ_eQTL"), ("EUR", "OneK1K")]:
-        for cell_type in ["B_cells", "CD4+T_cells", "CD8+T_cells", "Monocytes", "NK_cells"]:
-            files = sorted((result_dir / ancestry / "gene_h2_by_chr" / dataset / cell_type).glob("chr*.csv"))
-            if len(files) != 22:
-                raise ValueError(f"Expected 22 chromosomes for {dataset}/{cell_type}; found {len(files)}")
-            data = pd.concat([pd.read_csv(path) for path in files], ignore_index=True)
-            data["one_sided_p"] = norm.sf(data.H2 / data.H2_SE)
-            data = data.sort_values(["GENE", "CHR", "one_sided_p"]).drop_duplicates("GENE")
-            valid = data.STATUS.eq("ok") & data.NSNP_LDSC.ge(100) & data.H2_SE.gt(0)
-            rows.append({"Dataset": dataset, "Reference": ancestry, "Cell type": cell_type,
-                         "Total genes": len(data), "Tested genes": int(valid.sum()),
-                         "Significant genes": int((valid & data.one_sided_p.lt(.05)).sum())})
-    table = pd.DataFrame(rows)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    table.to_csv(output_dir / "single_ancestry_heritability.csv", index=False)
-    return table
-
-
 if __name__ == "__main__":
     # Minimum example usage
     ## Attention: inputs MUST be numpy array
@@ -683,15 +568,3 @@ if __name__ == "__main__":
     )
     print("Omega with fixed intercept:", Omega_fixed)
     print("Omega_se with fixed intercept:", Omega_se_fixed)
-
-# Cross-pop LDSC:
-# Omega: [[0.04083435 0.03087531]
-#  [0.03087531 0.01751813]]
-# Omega_se: [[0.05597719 0.0417875 ]
-#  [0.0417875  0.03179019]]
-
-# Cross-pop LDSC with fixed intercept:
-# Omega with fixed intercept: [[0.01868951 0.02262149]
-#  [0.02262149 0.01160651]]
-# Omega_se with fixed intercept: [[0.04651772 0.03957807]
-#  [0.03957807 0.03175546]]

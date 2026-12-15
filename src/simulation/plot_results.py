@@ -2,9 +2,9 @@
 
 This is the paired visualizer for ``simulation.py``. It reads
 ``simulation_<rep>.csv`` files from ``<base_path>/<runname>/<setting>/``,
-computes power or type I error for each method, writes
-``<base_path>/<runname>/result_df.csv``, and saves figures in ``--img_dir``
-or ``$IMG_DIR``.
+computes power or type I error for each method, and writes the aggregate
+table ``<runname>_result_df_<omega>.csv`` and figures to ``--img_dir`` or
+``$IMG_DIR``.
 
 The production plotting commands live in ``src/simulation/run_main.sh``
 immediately after the simulation commands that generate each runname.

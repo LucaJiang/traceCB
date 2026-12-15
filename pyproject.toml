@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "traceCB"
-version = "1.0"
+version = "1.1"
 authors = [
     { name = "Wenxin Jiang", email = "wx.jiang@my.cityu.edu.hk" },
     { name = "Jiashun Xiao" },
@@ -43,7 +43,7 @@ dependencies = [
 enrichment = ["gseapy", "matplotlib", "seaborn>=0.13"]
 figures = [
     "polars", "matplotlib", "seaborn>=0.13", "plotly>=6.1.1", "UpSetPlot", "kaleido",
-    "adjustText", "matplotlib-venn", "pypdfium2", "Pillow", "openpyxl",
+    "adjustText", "matplotlib-venn", "pypdfium2", "pymupdf", "Pillow", "openpyxl",
 ]
 simulation = ["matplotlib", "seaborn>=0.13"]
 tutorial = ["ipykernel", "nbconvert", "notebook"]

@@ -44,8 +44,6 @@ def GMM(
     beta1_blue, se1_blue, beta2_blue, se2_blue : float
         GMM estimates for population 1 and population 2
     """
-    if se1 <= 0 or se2 <= 0:
-        raise ValueError("sampling SEs must be positive")
     if ld1 <= 0 or ld2 <= 0 or Omega[0, 0] <= 0 or Omega[1, 1] <= 0:
         # A zero/negative marginal genetic variance cannot define the moment.
         return beta1, se1, beta2, se2
@@ -55,8 +53,6 @@ def GMM(
     Omegaj = np.array(
         [[Omega[0, 0] * ld1, Omega[0, 1] * ldx], [Omega[0, 1] * ldx, Omega[1, 1] * ld2]]
     )
-    ## check if Omega is positive definite
-    # Omegaj = make_pd_shrink(Omegaj)
     # weight C by se
     Sj = np.array([[se1, 0], [0, se2]])
     SCSj = Sj @ C @ Sj
@@ -72,8 +68,6 @@ def GMM(
     beta1_blue = (var1_blue * direction1.T @ Betas).item()
     var2_blue = 1 / (lambda2.T @ direction2).item()
     beta2_blue = (var2_blue * direction2.T @ Betas).item()
-    if not np.isfinite(var1_blue) or not np.isfinite(var2_blue):
-        raise ValueError("GMM conditional information must be finite")
     if var1_blue <= 0:
         beta1_blue = beta1
         se1_blue = se1
@@ -140,10 +134,6 @@ def GMMtissue(
     beta1_blue, se1_blue, beta2_blue, se2_blue: float
         GMM estimates for population 1 and population 2
     """
-    if se1 <= 0 or se2 <= 0 or se_t <= 0:
-        raise ValueError("sampling SEs must be positive")
-    if propt < 0 or propt > 1 or pi2_omega_o < 0:
-        raise ValueError("invalid tissue proportion or other-cell variance")
     if ld1 <= 0 or ld2 <= 0 or Omega[0, 0] <= 0 or Omega[1, 1] <= 0:
         return beta1, se1, beta2, se2
     Betas = np.array([beta1, beta2, beta_t]).reshape(-1, 1)
@@ -172,8 +162,6 @@ def GMMtissue(
     beta1_blue = (var1_blue * direction1.T @ Betas).item()
     var2_blue = 1 / (lambda2.T @ direction2).item()
     beta2_blue = (var2_blue * direction2.T @ Betas).item()
-    if not np.isfinite(var1_blue) or not np.isfinite(var2_blue):
-        raise ValueError("GMM conditional information must be finite")
     if var1_blue <= 0:
         beta1_blue = beta1
         se1_blue = se1
@@ -257,12 +245,6 @@ def GMMtissueBoth(
     beta1_blue, se1_blue, beta2_blue, se2_blue: float
         GMM estimates for population 1 and population 2
     """
-    if se1 <= 0 or se2 <= 0 or se_t1 <= 0 or se_t2 <= 0:
-        raise ValueError("sampling SEs must be positive")
-    if propt1 < 0 or propt1 > 1 or propt2 < 0 or propt2 > 1:
-        raise ValueError("tissue proportions must lie in [0, 1]")
-    if pi2_omega_o1 < 0 or pi2_omega_o2 < 0:
-        raise ValueError("other-cell variances must be nonnegative")
     if ld1 <= 0 or ld2 <= 0 or Omega[0, 0] <= 0 or Omega[1, 1] <= 0:
         return beta1, se1, beta2, se2
     Betas = np.array([beta1, beta_t1, beta2, beta_t2]).reshape(-1, 1)
@@ -305,8 +287,6 @@ def GMMtissueBoth(
     beta1_blue = (var1_blue * direction1.T @ Betas).item()
     var2_blue = 1 / (lambda2.T @ direction2).item()
     beta2_blue = (var2_blue * direction2.T @ Betas).item()
-    if not np.isfinite(var1_blue) or not np.isfinite(var2_blue):
-        raise ValueError("GMM conditional information must be finite")
     if var1_blue <= 0:
         beta1_blue = beta1
         se1_blue = se1

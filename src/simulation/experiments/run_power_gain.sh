@@ -108,6 +108,7 @@ run_power_gain_grid() {
             --tracec_runname "${TRACEC_RUNNAME}" \
             --tracecb_runname "${TRACECB_RUNNAME}" \
             --omega "$(omega_filter_arg "${omega_kind}")" \
+            --img_dir "${IMG_DIR}" \
             --output_prefix "${output_prefix}"
         echo "Done. Gain figure: ${output_prefix}.pdf"
     fi

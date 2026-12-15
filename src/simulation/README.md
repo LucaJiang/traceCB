@@ -38,7 +38,7 @@ Use `RUN_VISUALS=0` when submitting simulation jobs that should skip plotting.
 - Shell entry point: `run_main.sh`
 - Visualization code: `plot_results.py`
 - Default output: `bench/result/<runname>/<parameter-setting>/simulation_<rep>.csv`
-- Aggregated output: `bench/result/<runname>/result_df*.csv`
+- Aggregated output: `bench/result/img/<runname>_result_df_<omega>.csv`
 - Figure output: `bench/result/img/<runname>*.pdf`
 
 `simulation.py` generates one cis-window of summary statistics for population 1
@@ -46,6 +46,9 @@ single-cell, population 2 single-cell, and population 2 bulk tissue. It then
 evaluates original population 1 testing, traceC, traceCB, and meta-analysis
 variants. The `--estimate_omega` flag estimates omega from summary statistics;
 without it, the true simulated omega is used.
+In the estimated-omega null grid (`alpha_h2sq_pcausal_propt`, 30 settings x
+100 replicates), the observed type I error is 5.06% for Original, 5.75-6.49%
+for traceC and 5.75-6.82% for traceCB, above the nominal 5%.
 When a runname contains both estimated-omega and true-omega settings, pass
 `--omega false` or `--omega true` to `plot_results.py` so the two modes are
 aggregated separately.

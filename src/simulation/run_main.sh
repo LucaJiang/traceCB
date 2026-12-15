@@ -67,24 +67,10 @@ run_all_grids_for_omega() {
     local omega_kind="$1"
     local omega_name
     omega_name="$(omega_label "${omega_kind}")"
-    # set y-axis limits for visualization based on omega_kind
-    local nt_ymin="0.16"
-    local nt_ymax="0.36"
-    local h2_ymin="0.14"
-    local h2_ymax="0.42"
-    local n1_ymin="0.07"
-    local n1_ymax="0.36"
-    if [[ "${omega_kind}" == "true" ]]; then
-        nt_ymin="0.12"
-        nt_ymax="0.58"
-        h2_ymin="0.12"
-        h2_ymax="0.74"
-        n1_ymin="0.05"
-        n1_ymax="0.58"
-    fi
+    # Axis limits are automatic so the plotted 95% CIs are never clipped.
     echo "Running main 3 * power+ alpha grids with ${omega_name}"
 
-    run_simulation_grid "${omega_kind}" nt_n2_propt power "${nt_ymin}" "${nt_ymax}" \
+    run_simulation_grid "${omega_kind}" nt_n2_propt power "" "" \
         --h1sq 0.1 \
         --h2sq 0.1 \
         --gc 0.7 \
@@ -94,7 +80,7 @@ run_all_grids_for_omega() {
         --propt 0.01 0.2 0.4 0.6 0.8 \
         --pcausal 0.005
 
-    run_simulation_grid "${omega_kind}" h2sq_gc_propt power "${h2_ymin}" "${h2_ymax}" \
+    run_simulation_grid "${omega_kind}" h2sq_gc_propt power "" "" \
         --h1sq 0.1 \
         --h2sq 0.1 0.2 \
         --gc 0.01 0.5 0.9 \
@@ -104,7 +90,7 @@ run_all_grids_for_omega() {
         --propt 0.01 0.2 0.4 0.6 0.8 \
         --pcausal 0.005
 
-    run_simulation_grid "${omega_kind}" n1_pcausal_propt power "${n1_ymin}" "${n1_ymax}" \
+    run_simulation_grid "${omega_kind}" n1_pcausal_propt power "" "" \
         --h1sq 0.1 \
         --h2sq 0.1 \
         --gc 0.7 \
@@ -114,7 +100,7 @@ run_all_grids_for_omega() {
         --propt 0.01 0.2 0.4 0.6 0.8 \
         --pcausal 0.005 0.01 0.02
 
-    run_simulation_grid "${omega_kind}" alpha_h2sq_pcausal_propt alpha "" 0.48 \
+    run_simulation_grid "${omega_kind}" alpha_h2sq_pcausal_propt alpha "" "" \
         --h1sq 0 \
         --h2sq 0.1 0.2 \
         --gc 0 \

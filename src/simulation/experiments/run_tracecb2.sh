@@ -122,25 +122,11 @@ run_all_tracecb2_for_omega() {
 
 plot_all_tracecb2_for_omega() {
     local omega_kind="$1"
-    # set y-axis limits for visualization based on omega_kind
-    local nt1_nt2_ymin="0.16"
-    local nt1_nt2_ymax="0.46"
-    local n1_nt1_ymin="0.16"
-    local n1_nt1_ymax="0.59"
-    local n2_nt1_ymin="0.16"
-    local n2_nt1_ymax="0.44"
-    if [[ "${omega_kind}" == "true" ]]; then
-        nt1_nt2_ymin="0.15"
-        nt1_nt2_ymax="0.78"
-        n1_nt1_ymin="0.15"
-        n1_nt1_ymax="0.78"
-        n2_nt1_ymin="0.15"
-        n2_nt1_ymax="0.78"
-    fi
-    plot_tracecb2_grid "${omega_kind}" tracecb2_nt1_nt2_propt power "${nt1_nt2_ymin}" "${nt1_nt2_ymax}"
-    plot_tracecb2_grid "${omega_kind}" tracecb2_n1_nt1_propt power "${n1_nt1_ymin}" "${n1_nt1_ymax}"
-    plot_tracecb2_grid "${omega_kind}" tracecb2_n2_nt1_propt power "${n2_nt1_ymin}" "${n2_nt1_ymax}"
-    plot_tracecb2_grid "${omega_kind}" tracecb2_alpha_h2sq_pcausal_propt alpha 0 0.45
+    # Axis limits are automatic so the plotted 95% CIs are never clipped.
+    plot_tracecb2_grid "${omega_kind}" tracecb2_nt1_nt2_propt power "" ""
+    plot_tracecb2_grid "${omega_kind}" tracecb2_n1_nt1_propt power "" ""
+    plot_tracecb2_grid "${omega_kind}" tracecb2_n2_nt1_propt power "" ""
+    plot_tracecb2_grid "${omega_kind}" tracecb2_alpha_h2sq_pcausal_propt alpha 0 ""
 }
 
 OMEGA_KINDS="$(omega_modes)"

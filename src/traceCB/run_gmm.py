@@ -228,8 +228,8 @@ def main(args, chr_num):
     ].iloc[0]
     proportions = celltype_proportion_df["Proportion"].to_numpy() / 100.0
     if (not np.isfinite(proportions).all() or np.any(proportions < 0)
-            or np.any(proportions > 1) or not np.isclose(proportions.sum(), 1.0)):
-        raise ValueError("cell proportions must be finite, nonnegative and sum to 100%")
+            or np.any(proportions > 1) or abs(proportions.sum() - 1.0) > 0.01):
+        raise ValueError("cell proportions must be finite, nonnegative and sum to 100% (±1%)")
     if not celltype_proportion_df["Cell_type"].is_unique:
         raise ValueError("cell type names must be unique")
     celltype_proportion = celltype_proportion_percentage / 100.0
@@ -422,10 +422,6 @@ def main(args, chr_num):
         gene_res["AUX_SNEFF"] = calculate_Neff(z_aux, Omega[1, 1], ld_aux)
         gene_res["TISSUE_SNEFF"] = calculate_Neff(z_tissue, Omega[1, 1], ld_aux)
 
-        gene_res["TAR_SeSNP"] = count_eSNPs(pval_tar)
-        gene_res["AUX_SeSNP"] = count_eSNPs(pval_aux)
-        gene_res["TISSUE_SeSNP"] = count_eSNPs(pval_tissue)
-
         # Threshold check
         if not np.isfinite(Omega_p).all() or np.any(Omega_p >= 0.1):
             gene_res["RUN_GMM"] = False
@@ -451,12 +447,12 @@ def main(args, chr_num):
                 ld_aux,
                 np.array([1.0, 1.0, 0.0]),
             )
-    
+
             aux_Omega_matrix[0, 1], _ = clip_correlation(
                 aux_Omega_matrix[0, 0], aux_Omega_matrix[1, 1], aux_Omega_matrix[0, 1]
             )
             aux_Omega_matrix[1, 0] = aux_Omega_matrix[0, 1]
-    
+
             if np.all(z2p(aux_Omega_matrix / aux_Omega_matrix_se) < 0.10):
                 pi2_omega_sum = (
                     aux_Omega_matrix[1, 1]

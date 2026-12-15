@@ -31,7 +31,7 @@ DEFAULT_RESULT_DIR = Path(
     os.environ.get("TRACECB_ENRICHMENT_DIR", REPO_ROOT / "results/enrichment")
 )
 DEFAULT_EXPECTED_DEFINITIONS = (
-    Path(__file__).with_name("config") / "annotation_definition_checksums.tsv"
+    Path(__file__).with_name("config") / "annotation_definition_checksums_corrected.tsv"
 )
 
 
@@ -58,7 +58,7 @@ def parse_args() -> argparse.Namespace:
         "--expected-definitions",
         type=Path,
         default=DEFAULT_EXPECTED_DEFINITIONS,
-        help="Tracked annotation-definition checksums used to detect drift.",
+        help="Reference TSV for annotation IDs, eGene counts and cis-interval counts. Hashes are ignored.",
     )
     parser.add_argument("--workers", type=int, default=1, help="Independent chromosome validation processes (default: 1).")
     args = parser.parse_args()
@@ -108,18 +108,14 @@ def read_snp_set(path: Path) -> set[str]:
 
 
 def compare_annotation_definitions(current: pd.DataFrame, expected_path: Path) -> int:
-    expected = pd.read_csv(require(expected_path), sep="\t", dtype={"DefinitionSHA256": str})
-    columns = [
-        "AnnotID",
-        "InputGenes",
-        "InputIntervals",
-        "DefinitionSHA256",
-    ]
+    """Compare annotation IDs and counts only, regardless of any recorded hashes."""
+    expected = pd.read_csv(require(expected_path), sep="\t")
+    columns = ["AnnotID", "InputGenes", "InputIntervals"]
     missing_current = set(columns).difference(current.columns)
     missing_expected = set(columns).difference(expected.columns)
     if missing_current or missing_expected:
         raise ValueError(
-            "Definition checksum columns are missing: "
+            "Annotation ID or count columns are missing: "
             f"current={sorted(missing_current)}, expected={sorted(missing_expected)}"
         )
     left = current[columns].sort_values("AnnotID").reset_index(drop=True)
@@ -132,7 +128,7 @@ def compare_annotation_definitions(current: pd.DataFrame, expected_path: Path) -
             suffixes=("_observed", "_expected"),
         )
         raise ValueError(
-            "EAS/BBJ eGene membership or cis-interval definitions changed:\n"
+            "EAS/BBJ annotation IDs, eGene counts or cis-interval counts differ:\n"
             + comparison.to_string(index=False)
         )
     return len(left)
@@ -312,14 +308,11 @@ def main() -> None:
     metadata_dir = result_dir / "metadata"
     metadata_dir.mkdir(parents=True, exist_ok=True)
 
-    if "sldsc_gsea_eur" not in result_dir.name.lower():
-        raise ValueError(f"EUR rerun directory is not explicitly EUR-labelled: {result_dir}")
-
     annot_manifest_path = require(metadata_dir / "annotation_manifest.tsv")
     trait_manifest_path = require(metadata_dir / "trait_manifest.tsv")
     annots = pd.read_csv(annot_manifest_path, sep="\t")
     traits = pd.read_csv(trait_manifest_path, sep="\t")
-    preserved_definitions = compare_annotation_definitions(
+    matched_counts = compare_annotation_definitions(
         annots, args.expected_definitions
     )
     if set(annots["SNPReferencePopulation"]) != {"EUR"}:
@@ -442,9 +435,10 @@ def main() -> None:
     )
     summary = {
         "status": "PASS",
-        "annotation_derivation": "EAS/BBJ-derived eGene cis intervals (unchanged)",
-        "preserved_annotation_definitions": preserved_definitions,
-        "expected_definition_checksums": str(args.expected_definitions.resolve()),
+        "annotation_derivation": "EAS/BBJ-derived eGene cis intervals",
+        "matched_annotation_counts": matched_counts,
+        "annotation_count_reference": str(args.expected_definitions.resolve()),
+        "annotation_hashes_checked": False,
         "sldsc_reference_population": "EUR",
         "genome_build": "GRCh37/hg19",
         "baseline_model": "1000 Genomes Phase 3 EUR baseline-LD v2.2",

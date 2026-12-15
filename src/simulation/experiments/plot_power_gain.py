@@ -59,6 +59,13 @@ def parse_args(argv=None, **parameters):
         default="true",
         help="Read true-omega or estimated-omega aggregate result tables.",
     )
+    parser.add_argument(
+        "--img_dir",
+        type=Path,
+        default=None,
+        help="Read <img_dir>/<runname>_result_df_*.csv written by plot_results.py "
+        "instead of <base_path>/<runname>/result_df_*.csv.",
+    )
     parser.set_defaults(**parameters)
     for action in parser._actions:
         if action.dest in parameters:
@@ -66,27 +73,24 @@ def parse_args(argv=None, **parameters):
     return parser.parse_args([] if parameters else argv)
 
 
-def read_result_df(base_path, runname, omega):
-    run_dir = base_path / runname
-    if omega == "true":
-        candidates = [run_dir / "result_df_trueomega.csv", run_dir / "result_df.csv"]
+def read_result_df(base_path, runname, omega, img_dir=None):
+    suffix = "trueomega" if omega == "true" else "estomega"
+    if img_dir is not None:
+        result_file = Path(img_dir) / f"{runname}_result_df_{suffix}.csv"
     else:
-        candidates = [run_dir / "result_df_estomega.csv", run_dir / "result_df.csv"]
-    for result_file in candidates:
-        if result_file.exists():
-            df = pd.read_csv(result_file)
-            missing = [col for col in METHOD_COLUMNS if col not in df.columns]
-            if missing:
-                raise ValueError(
-                    f"{result_file} is missing required columns: {', '.join(missing)}"
-                )
-            for col in METHOD_COLUMNS:
-                df[col] = pd.to_numeric(df[col], errors="coerce")
-            return df.dropna(subset=METHOD_COLUMNS).copy()
-    raise FileNotFoundError(
-        f"Missing aggregate result table for omega={omega} under {run_dir}. "
-        "Run plot_results.py aggregation first."
-    )
+        result_file = Path(base_path) / runname / f"result_df_{suffix}.csv"
+    if not result_file.exists():
+        raise FileNotFoundError(
+            f"Missing aggregate result table {result_file}. "
+            "Run plot_results.py aggregation first."
+        )
+    df = pd.read_csv(result_file)
+    missing = [col for col in METHOD_COLUMNS if col not in df.columns]
+    if missing:
+        raise ValueError(f"{result_file} is missing required columns: {', '.join(missing)}")
+    for col in METHOD_COLUMNS:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    return df.dropna(subset=METHOD_COLUMNS).copy()
 
 
 def summarize_gain(df, x, hue, numerator, denominator, gain_label, panel):
@@ -195,8 +199,8 @@ def plot_figure(tracec_summary, tracecb_summary, output_prefix):
 
 def main(argv=None, **parameters):
     args = parse_args(argv, **parameters)
-    tracec_df = read_result_df(args.base_path, args.tracec_runname, args.omega)
-    tracecb_df = read_result_df(args.base_path, args.tracecb_runname, args.omega)
+    tracec_df = read_result_df(args.base_path, args.tracec_runname, args.omega, args.img_dir)
+    tracecb_df = read_result_df(args.base_path, args.tracecb_runname, args.omega, args.img_dir)
     tracec_summary = summarize_gain(
         tracec_df,
         x="n2",

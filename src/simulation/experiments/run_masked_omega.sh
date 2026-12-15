@@ -83,7 +83,6 @@ plot_masked_for_omega() {
         --x propt
         --row h2sq
         --col pcausal
-        --alpha_ymax 0.48
     )
     run_cmd "${visual_args[@]}"
 }

@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use traceCB, please cite the preprint below."
 title: "traceCB: Trans-ancestry cell-type-specific eQTLs mapping by integrating scRNA-seq and bulk data"
 type: software
-version: "1.0"
+version: "1.1"
 license: GPL-3.0-only
 repository-code: "https://github.com/LucaJiang/traceCB"
 url: "https://lucajiang.github.io/traceCB/"

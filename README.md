@@ -36,7 +36,7 @@ checks to run before full-data analysis or plotting.
 ## Installation
 
 Python 3.10 or newer is required. For repository-level reproduction, create the
-Python 3.12 reference environment for release `1.0` from the tracked specification:
+Python 3.12 reference environment for release `1.1` from the tracked specification:
 
 ```bash
 git clone https://github.com/lucajiang/traceCB.git

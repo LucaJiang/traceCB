@@ -7,7 +7,7 @@ from .ldsc import Run_Cross_LDSC
 from . import utils
 
 # Version info
-__version__ = "1.0"
+__version__ = "1.1"
 __author__ = "Wenxin Jiang, Jiashun Xiao, and Mingxuan Cai"
 
 __all__ = [

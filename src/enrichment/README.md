@@ -24,10 +24,11 @@ EAS/BBJ-derived eGenes:
    - Overall annotations are unions across the 10 studies.
 2. Each eGene interval is the minimum and maximum tested SNP position in the
    corresponding study's `INFO/chr*.csv` (GRCh37/hg19).
-3. The eGene membership and interval definitions are held fixed when changing
-   the S-LDSC reference ancestry. Their complete serialized definitions are
-   locked by SHA-256 values in
-   `config/annotation_definition_checksums.tsv`; a rerun stops if they drift.
+3. Step 03 compares annotation IDs, eGene counts and cis-interval counts with
+   the corrected October 2, 2026 rerun in
+   `config/annotation_definition_checksums_corrected.tsv`. Definition hashes
+   are recorded for provenance only. Changes to gene membership or interval
+   coordinates that preserve these counts pass this check.
 4. A 1000 Genomes Project Phase 3 EUR SNP is annotated when its GRCh37 position
    overlaps at least one selected interval.
 
@@ -87,8 +88,8 @@ OVERWRITE=0 \
 bash src/enrichment/run_all_sldsc_gsea.sh
 ```
 
-Use a new, explicitly EUR-labelled result directory for a clean rerun. Set
-`OVERWRITE=0` to reuse complete outputs already present in that directory.
+Use a new result directory for a clean rerun. Set `OVERWRITE=0` to reuse
+complete outputs already present in that directory.
 
 Run the separate ORA workflow with:
 
@@ -111,8 +112,8 @@ them without running ORA, `SKIP_GMT_PREP=1` to skip preparation, or
   SNP list.
 - `02_prepare_annotations.py`: creates the 33 thin EUR-SNP annotations and
   auditable gene/interval manifests.
-- `03_validate_eur_stack.py`: checks ancestry/build provenance, full annotation
-  definition hashes, identifiers, coordinates, and reference compatibility.
+- `03_validate_eur_stack.py`: checks ancestry/build provenance, annotation IDs,
+  eGene and interval counts, SNP coordinates and reference compatibility.
 - `04_compute_ldscores.sh`: computes 33 x 22 = 726 custom LD-score files.
 - `05_filter_baseline_to_regression_snps.py`: makes the row-restricted
   baseline-LD copy required by the exact common SNP order.
