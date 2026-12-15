@@ -67,7 +67,7 @@ docs = ["mkdocs-material>=9,<10"]
 "Homepage" = "https://github.com/lucajiang/traceCB"
 "Bug Tracker" = "https://github.com/lucajiang/traceCB/issues"
 "Documentation" = "https://lucajiang.github.io/traceCB/"
-"Preprint" = "https://doi.org/10.64898/2026.06.20.733502"
+"Publication" = "https://doi.org/10.1038/s41467-026-79631-1"
 
 [tool.setuptools.packages.find]
 where = ["src"]

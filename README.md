@@ -2,7 +2,7 @@
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](https://github.com/LucaJiang/traceCB/blob/master/LICENSE)
-[![bioRxiv](https://img.shields.io/badge/bioRxiv-10.64898%2F2026.06.20.733502-b31b1b.svg)](https://doi.org/10.64898/2026.06.20.733502)
+[![Nat Commun](https://img.shields.io/badge/Nat%20Commun-10.1038%2Fs41467--026--79631--1-1f6f8b.svg)](https://doi.org/10.1038/s41467-026-79631-1)
 [![Open Tutorial In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lucajiang/traceCB/blob/master/docs/tutorial/run_traceCB_colab.ipynb)
 
 traceCB maps trans-ancestry cell-type-specific eQTL effects by integrating
@@ -134,17 +134,20 @@ supporting tables are written outside Git.
 
 ## Citation
 
-If you use traceCB, please cite the paper:
+If you use traceCB, please cite:
+
+> Jiang, W., Xiao, J. & Cai, M. traceCB: Trans-ancestry cell-type-specific eQTLs
+> mapping by integrating scRNA-seq and bulk data. *Nat Commun* (2026).
+> https://doi.org/10.1038/s41467-026-79631-1
 
 ```txt
 @article{jiang2026tracecb,
   title={{traceCB}: Trans-ancestry cell-type-specific {eQTLs} mapping by integrating {scRNA-seq} and bulk data},
   author={Jiang, Wenxin and Xiao, Jiashun and Cai, Mingxuan},
-  journal={bioRxiv},
+  journal={Nature Communications},
   year={2026},
-  doi={10.64898/2026.06.20.733502},
-  url={https://doi.org/10.64898/2026.06.20.733502},
-  publisher={Cold Spring Harbor Laboratory}
+  doi={10.1038/s41467-026-79631-1},
+  url={https://doi.org/10.1038/s41467-026-79631-1}
 }
 ```
 

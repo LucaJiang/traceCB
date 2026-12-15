@@ -76,9 +76,9 @@ Explore our documentation to learn how to use traceCB:
 
 ## Citation
 
-> Jiang W, Xiao J, Cai M. **traceCB: Trans-ancestry cell-type-specific eQTLs
-> mapping by integrating scRNA-seq and bulk data.** *bioRxiv*. 2026.
-> doi:[10.64898/2026.06.20.733502](https://doi.org/10.64898/2026.06.20.733502).
+> Jiang, W., Xiao, J. & Cai, M. **traceCB: Trans-ancestry cell-type-specific eQTLs
+> mapping by integrating scRNA-seq and bulk data.** *Nat Commun* (2026).
+> [https://doi.org/10.1038/s41467-026-79631-1](https://doi.org/10.1038/s41467-026-79631-1)
 
 ## Support
 
