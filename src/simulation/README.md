@@ -173,6 +173,18 @@ The whole-chromosome visualizer uses gene-level 95% confidence intervals by
 default, treating genes as repeat units. Use `--error_unit replicate` only when
 `NREP>1` and you want simulation-replicate uncertainty instead.
 
+### Supplementary Figures 7–10: bars with individual gene dots
+
+`chr22/plot_paper_grid.py` draws the 16-setting paper grid as grouped bars with
+gene-bootstrap 95% confidence intervals and all individual gene values.
+Notebook `02_chromosome22_simulations.ipynb` calls
+`plot_paper_grid.main(base_path=..., output_dir=..., metric=...)`, which
+recomputes the grid from the corrected `paper_h2_*/gene_summary.csv` fits and
+writes `<metric>.pdf` with its gene-point and summary tables.
+
+Running the script without `base_path` redraws the archived `5f72d47` grid and
+requires `--gene-points`, `--reference-stats`, and `--out-dir`.
+
 ## Result Hygiene
 
 - Keep long-running production results in named directories under
