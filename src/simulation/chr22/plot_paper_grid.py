@@ -26,7 +26,7 @@ except ImportError:
 KEYS = ["metric", "h2sq", "n2", "propt", "method"]
 PROPORTIONS = [0.01, 0.3, 0.6, 0.9]
 YLIMITS = {
-    "alpha_null": (0.0, 0.45),
+    "alpha_null": (0.0, 0.48),
     "alpha_pop2_specific": (0.0, 0.65),
     "power_pop1_specific": (0.2, 0.4),
     "power_shared": (0.25, 0.38),
@@ -174,7 +174,7 @@ def main(*, base_path=None, output_dir=None, metric="alpha_null"):
         summary = summarize(points)
         # The paper shows the individual genes as well as mean/CI bars.
         # Keep the proportion axis and every observed gene visible.
-        YLIMITS[metric] = (0, max(.45, points.value.max()*1.02)) if metric == "alpha_null" else (0, 1.02)
+        YLIMITS[metric] = (0, max(.48, points.value.max()*1.02)) if metric == "alpha_null" else (0, 1.02)
         points.to_csv(output_dir / f"{metric}_gene_points.csv", index=False)
         summary.to_csv(output_dir / f"{metric}_statistics.csv", index=False)
         plot(summary, metric, output_dir, points=points)

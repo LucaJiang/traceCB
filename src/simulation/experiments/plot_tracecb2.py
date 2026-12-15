@@ -183,6 +183,8 @@ def auto_ylim(df, metric, row, col, x, ymin=None, ymax=None):
         pad = max(0.02, (high - low) * 0.18)
     y0 = max(0.0, low - pad) if ymin is None else ymin
     y1 = min(1.0, high + pad) if ymax is None else ymax
+    if metric == "alpha":
+        y1 = max(0.48, y1)
     if y1 <= y0:
         y1 = y0 + 0.1
     return y0, y1

@@ -202,6 +202,8 @@ def plot_metric(
         frameon=False,
     )
 
+    if metric == "alpha":
+        ymax = max(0.48, ymax if ymax is not None else max(ax.get_ylim()[1] for ax in g.axes.flat))
     for ax in g.axes.flatten():
         ax.set_ylim(ymin, ymax)
         ax.grid(True, alpha=0.8)

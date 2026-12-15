@@ -53,8 +53,8 @@ METRIC_YLABELS = {
 METRIC_DEFAULT_YMAX = {
     "power_shared": 0.39,
     "power_pop1_specific": 0.39,
-    "alpha_null": 0.4,
-    "alpha_pop2_specific": 0.4,
+    "alpha_null": 0.48,
+    "alpha_pop2_specific": 0.48,
 }
 METRIC_ALIASES = {
     "power": "power_shared",
@@ -596,6 +596,8 @@ def metric_ylim(
         ymin, ymax = custom_ylim
         if ymin >= ymax:
             raise ValueError(f"--{metric}_ylim requires YMIN < YMAX.")
+        if metric.startswith("alpha"):
+            ymax = max(0.48, ymax)
         return ymin, ymax
 
     ymin = args.ymin
@@ -605,6 +607,8 @@ def metric_ylim(
         if metric.startswith("alpha") and not plot_df.empty:
             observed_max = float(plot_df["value"].max())
             ymax = max(ymax or 0.0, min(1.0, observed_max * 1.2))
+    if metric.startswith("alpha"):
+        ymax = max(0.48, ymax)
     return ymin, ymax
 
 

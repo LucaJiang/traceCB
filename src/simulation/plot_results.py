@@ -22,13 +22,13 @@ from matplotlib.lines import Line2D
 # python src/simulation/plot_results.py --metric power --runname nt_n2_propt --ymax 0.55
 # python src/simulation/plot_results.py --metric power --runname h2sq_gc_propt --ymax 0.48
 # python src/simulation/plot_results.py --metric power --runname n1_pcausal_propt --ymax 0.38
-# python src/simulation/plot_results.py --metric alpha --runname alpha_h2sq_pcausal_propt --ymax 0.28
+# python src/simulation/plot_results.py --metric alpha --runname alpha_h2sq_pcausal_propt --ymax 0.48
 
 ## true omega
 # python src/simulation/plot_results.py --metric power --runname nt_n2_propt --ymax 0.87
 # python src/simulation/plot_results.py --metric power --runname h2sq_gc_propt --ymax 0.62
 # python src/simulation/plot_results.py --metric power --runname n1_pcausal_propt --ymax 0.44
-# python src/simulation/plot_results.py --metric alpha --runname alpha_h2sq_pcausal_propt --ymax 0.28
+# python src/simulation/plot_results.py --metric alpha --runname alpha_h2sq_pcausal_propt --ymax 0.48
 
 ## convert p-value to z-score and vice versa
 p2z = lambda p: np.abs(norm.ppf(p / 2))
@@ -642,7 +642,7 @@ def plot_power_analysis(
 
 
 def plot_alpha_analysis(
-    result_df, row="pcau", col="h22sq", x="pi", ymin=0.0, ymax=0.3, save_name="./"
+    result_df, row="pcau", col="h22sq", x="pi", ymin=0.0, ymax=0.48, save_name="./"
 ):
     renamed_df, param_mapping, facet_orders = prepare_plot_df(
         result_df, row, col, x, "Type 1 error", methods_alpha
@@ -696,6 +696,7 @@ def plot_alpha_analysis(
         linewidth=1.6,
     )
 
+    ymax = max(0.48, ymax if ymax is not None else max(ax.get_ylim()[1] for ax in g.axes.flat))
     for ax in g.axes.flatten():
         ax.set_ylim(ymin, ymax)
         yticks = [
