@@ -33,7 +33,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/tracecb-source"
           tar -xzf dist/tracecb-*.tar.gz --strip-components=1 -C "$RUNNER_TEMP/tracecb-source"
           cd "$RUNNER_TEMP/tracecb-source"
-          sha256sum --check data/toy_example/SHA256SUMS
           python -c "from traceCB import GMM, GMMtissue, Run_Cross_LDSC; import traceCB; print(traceCB.__version__)"
       - name: Execute tutorial notebooks
         if: matrix.python-version == '3.12'

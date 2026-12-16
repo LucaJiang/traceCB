@@ -3,7 +3,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](https://github.com/LucaJiang/traceCB/blob/master/LICENSE)
 [![Nat Commun](https://img.shields.io/badge/Nat%20Commun-10.1038%2Fs41467--026--79631--1-1f6f8b.svg)](https://doi.org/10.1038/s41467-026-79631-1)
-[![Open Tutorial In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lucajiang/traceCB/blob/master/docs/tutorial/run_traceCB_colab.ipynb)
+[![Open Tutorial In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/LucaJiang/traceCB/blob/master/docs/tutorial/run_traceCB_colab.ipynb)
 
 traceCB maps trans-ancestry cell-type-specific eQTL effects by integrating
 single-cell and bulk-tissue summary statistics. This repository contains the
@@ -63,7 +63,7 @@ pip install -e '.[simulation]'         # simulation and plotting scripts
 
 The tutorial notebooks are available at
 [`docs/tutorial/run_traceCB.ipynb`](https://github.com/LucaJiang/traceCB/blob/master/docs/tutorial/run_traceCB.ipynb) and on
-[Google Colab](https://colab.research.google.com/github/lucajiang/traceCB/blob/master/docs/tutorial/run_traceCB_colab.ipynb).
+[Google Colab](https://colab.research.google.com/github/LucaJiang/traceCB/blob/master/docs/tutorial/run_traceCB_colab.ipynb).
 They use the tracked files in `data/toy_example/` and demonstrate the model on a
 single gene.
 
@@ -126,8 +126,9 @@ separate for [EAS/eQTLGen](notebooks/03_EAS_eQTLGen.ipynb),
 use EAS/eQTLGen. [Reference data](notebooks/08_reference_data.ipynb) documents
 input inventories and source metadata, including any unavailable source inputs.
 
-Run each notebook with a fresh Python 3.12 kernel. Its first cells set explicit
-repository, raw-data, corrected-result and external output roots. Each experiment
+Run each notebook from `notebooks/` with a fresh Python 3.12 kernel. Its first code
+cell sets the raw-data, corrected-result and output roots; the defaults follow the
+repository layout (`data/` and `results/`), so edit them if your files are elsewhere. Each experiment
 calls its original Python module’s `main()`; raw fitting results and reference
 resources must be available at the configured paths. Full-resolution figures and
 supporting tables are written outside Git.
@@ -156,8 +157,7 @@ Machine-readable citation metadata are available in [`CITATION.cff`](https://git
 ## Code and Data Availability
 
 The source code, documentation, and processed tutorial example
-are maintained in this repository. Checksums for the tutorial inputs are stored
-in [`data/toy_example/SHA256SUMS`](https://github.com/LucaJiang/traceCB/blob/master/data/toy_example/SHA256SUMS).
+are maintained in this repository.
 
 The full study datasets are not redistributed. Their source repositories,
 reference builds, access restrictions, and preprocessing formats are documented

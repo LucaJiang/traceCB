@@ -35,9 +35,8 @@ software revision, and affected manuscript figure or table in the pull request.
 Build from a clean checkout of the intended release commit. The wheel contains
 only the installable `traceCB` library and its metadata. The source archive also
 contains workflows, documentation, and the public toy inputs. Local `tests/`
-files are excluded from Git and release archives. Install the wheel, verify
-the public toy-input checksums from the extracted source archive, and execute
-both tutorial notebooks against the installed package.
+files are excluded from Git and release archives. Install the wheel and execute
+both tutorial notebooks from the extracted source archive against the installed package.
 CI checks package installation on Python 3.10 and 3.12; notebook execution uses
 Python 3.12.
 

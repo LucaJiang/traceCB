@@ -12,9 +12,4 @@ This directory contains the processed one-gene example used by
   tissue-aware model.
 
 These are processed tutorial inputs, not the full study datasets. Upstream data
-sources and access conditions are described in `docs/pipeline.md`. Verify the
-bundled inputs before a reproducibility run with:
-
-```bash
-sha256sum --check data/toy_example/SHA256SUMS
-```
+sources and access conditions are described in `docs/pipeline.md`.

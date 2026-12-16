@@ -1,6 +1,6 @@
 include LICENSE README.md CITATION.cff CONTRIBUTING.md environment.yml mkdocs.yml
 include docs/*.md docs/img/*.png docs/img/*.jpg docs/tutorial/*.ipynb
-include data/toy_example/*.csv data/toy_example/README.md data/toy_example/SHA256SUMS
+include data/toy_example/*.csv data/toy_example/README.md
 include scripts/*.sh
 recursive-include src *.py *.R *.sh *.md *.json *.tsv
 prune tests

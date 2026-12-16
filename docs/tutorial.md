@@ -12,7 +12,7 @@ This tutorial provides a hands-on guide to applying `traceCB` using a sample dat
 
 For immediate exploration without configuring a local environment, use our Google Colab notebook. Click the link below to open the tutorial directly in Colab, and use the **Run All** option to execute the entire notebook to see the results.
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lucajiang/traceCB/blob/master/docs/tutorial/run_traceCB_colab.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/LucaJiang/traceCB/blob/master/docs/tutorial/run_traceCB_colab.ipynb)
 
 <figure markdown>
   ![Colab Snapshot](img/colab.png){ width="600" }
@@ -34,12 +34,6 @@ summary-statistic, traceC, and traceCB effects. Cell-type proportions in the
 input CSV are percentages and are divided by 100 before modeling. If the
 bulk-tissue covariance check fails, the tutorial uses the traceC estimates for
 the tissue-enhanced output, matching the full-data runner.
-
-Before execution, verify the example inputs from the repository root:
-
-```bash
-sha256sum --check data/toy_example/SHA256SUMS
-```
 
 The notebook outputs are deliberately cleared in Git. Executing the notebooks
 creates tables and effective-sample-size summaries locally.
