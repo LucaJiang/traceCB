@@ -421,7 +421,7 @@ def _pdf_genomic_axis(page):
 
 
 def main(*, gene, study=None, cohort="EAS_eQTLGen", result_root, data_root,
-         output_dir, gene_database=None, view="associations", include_tracks=False):
+         output_dir, view="associations", include_tracks=False):
     """Regenerate one paper locus using the original locuszoomr / track scripts."""
     from figures.paths import check_cohort, run_original_r, METADATA_FILE
     from figures.utils import meta_data
